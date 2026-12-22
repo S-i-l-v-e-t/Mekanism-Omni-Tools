@@ -1,0 +1,29 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "icu.silvet.mekanismomnitool.mixin",
+  "plugin": "icu.silvet.mekanismomnitool.mixin.OmniToolMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ItemStackWrenchTagMixin",
+    "IRadialModuleContainerItemMixin",
+    "ItemMekaToolVeinMixin",
+    "ModuleVeinMiningUnitMixin",
+    "AE2ItemMenuHostLocatorMixin",
+    "FluidUtilsMixin",
+    "PacketDropperUseMixin",
+    "ModuleElectrolyticBreathingUnitMixin"
+  ],
+  "client": [
+    "GuiRadialSelectorMixin",
+    "CreateRadialWrenchHandlerMixin",
+    "RenderTickHandlerMixin",
+    "GuiTankGaugeDropperMixin",
+    "GuiTankBarDropperMixin",
+    "MekanismHUDMixin",
+    "HUDRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

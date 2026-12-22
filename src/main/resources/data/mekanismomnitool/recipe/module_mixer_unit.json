@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "pattern": [
+    "WAW",
+    "HMH",
+    "SFS"
+  ],
+  "key": {
+    "W": { "item": "create:whisk" },
+    "A": { "item": "mekanism:alloy_atomic" },
+    "H": { "item": "mekanism:hdpe_stick" },
+    "M": { "item": "mekanism:module_base" },
+    "S": { "item": "mekanism:steel_casing" },
+    "F": { "item": "mekanism:flamethrower" }
+  },
+  "result": {
+    "id": "mekanismomnitool:module_mixer_unit",
+    "count": 1
+  }
+}

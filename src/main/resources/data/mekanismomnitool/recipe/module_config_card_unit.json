@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
+  "pattern": [
+    "ICI",
+    "IMI",
+    "HHH"
+  ],
+  "key": {
+    "I": { "item": "mekanism:alloy_infused" },
+    "C": { "item": "mekanism:configuration_card" },
+    "M": { "item": "mekanism:module_base" },
+    "H": { "item": "mekanism:hdpe_sheet" }
+  },
+  "result": {
+    "id": "mekanismomnitool:module_config_card_unit",
+    "count": 1
+  }
+}

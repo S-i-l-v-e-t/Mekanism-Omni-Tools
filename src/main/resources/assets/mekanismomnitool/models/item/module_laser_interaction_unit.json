@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "mekanismomnitool:item/module_laser_interaction_unit"
+  }
+}

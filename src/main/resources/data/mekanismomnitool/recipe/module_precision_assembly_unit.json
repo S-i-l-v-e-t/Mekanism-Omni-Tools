@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "create"
+    }
+  ],
+  "pattern": [
+    "ADA",
+    "AMA",
+    "HHH"
+  ],
+  "key": {
+    "A": { "item": "mekanism:alloy_atomic" },
+    "D": { "item": "create:mechanical_arm" },
+    "M": { "item": "mekanism:module_base" },
+    "H": { "item": "mekanism:hdpe_sheet" }
+  },
+  "result": {
+    "id": "mekanismomnitool:module_precision_assembly_unit",
+    "count": 1
+  }
+}

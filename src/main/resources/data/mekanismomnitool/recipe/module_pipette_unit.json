@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
+  "pattern": [
+    "ADA",
+    "RMR",
+    "PPP"
+  ],
+  "key": {
+    "A": { "item": "mekanism:alloy_atomic" },
+    "D": { "item": "mekanism:gauge_dropper" },
+    "R": { "item": "mekanism:rotary_condensentrator" },
+    "M": { "item": "mekanism:module_base" },
+    "P": { "item": "mekanism:pellet_polonium" }
+  },
+  "result": {
+    "id": "mekanismomnitool:module_pipette_unit",
+    "count": 1
+  }
+}

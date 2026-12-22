@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
+  "pattern": [
+    "ERI",
+    "TMT",
+    "PPP"
+  ],
+  "key": {
+    "E": { "item": "mekanism:qio_exporter" },
+    "R": { "item": "mekanism:qio_redstone_adapter" },
+    "I": { "item": "mekanism:qio_importer" },
+    "T": { "item": "mekanism:teleportation_core" },
+    "M": { "item": "mekanism:module_base" },
+    "P": { "item": "mekanism:pellet_polonium" }
+  },
+  "result": {
+    "id": "mekanismomnitool:module_quantum_extraction_unit",
+    "count": 1
+  }
+}

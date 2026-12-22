@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "oritech"
+    }
+  ],
+  "pattern": [
+    "ECE",
+    "CMC",
+    "XXX"
+  ],
+  "key": {
+    "E": { "item": "mekanism:sps_port" },
+    "C": { "item": "mekanism:supercharged_coil" },
+    "M": { "item": "mekanism:module_base" },
+    "X": { "item": "mekanism:sps_casing" }
+  },
+  "result": {
+    "id": "mekanismomnitool:module_particle_launcher_unit",
+    "count": 1
+  }
+}

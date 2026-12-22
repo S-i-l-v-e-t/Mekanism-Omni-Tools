@@ -1,0 +1,38 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    },
+    {
+      "type": "neoforge:or",
+      "values": [
+        {
+          "type": "neoforge:mod_loaded",
+          "modid": "create"
+        },
+        {
+          "type": "neoforge:mod_loaded",
+          "modid": "immersiveengineering"
+        }
+      ]
+    }
+  ],
+  "pattern": [
+    "POP",
+    "PMP",
+    "SFS"
+  ],
+  "key": {
+    "P": { "item": "mekanism:pellet_polonium" },
+    "O": { "tag": "c:storage_blocks/osmium" },
+    "M": { "item": "mekanism:module_base" },
+    "S": { "item": "mekanism:steel_casing" },
+    "F": { "item": "mekanism:flamethrower" }
+  },
+  "result": {
+    "id": "mekanismomnitool:module_forge_hammer_unit",
+    "count": 1
+  }
+}

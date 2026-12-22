@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "mekanism"
+    }
+  ],
+  "pattern": [
+    "TBT",
+    "LML",
+    "PPP"
+  ],
+  "key": {
+    "T": { "item": "mekanism:teleportation_core" },
+    "B": { "item": "mekanism:laser_tractor_beam" },
+    "L": { "item": "mekanism:laser" },
+    "M": { "item": "mekanism:module_base" },
+    "P": { "item": "mekanism:pellet_polonium" }
+  },
+  "result": {
+    "id": "mekanismomnitool:module_laser_interaction_unit",
+    "count": 1
+  }
+}
