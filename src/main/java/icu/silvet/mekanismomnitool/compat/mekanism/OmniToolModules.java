@@ -393,8 +393,6 @@ public final class OmniToolModules {
         modEventBus.addListener(PipetteItemHandlers::registerCapabilities);
         if (FMLEnvironment.dist.isClient()) {
             PipetteClientDecorations.registerClientListeners(modEventBus);
-            ParticleAntimatterCompat.registerClientListeners(modEventBus);
-            FuelTankCompat.registerClientListeners(modEventBus);
         }
     }
 

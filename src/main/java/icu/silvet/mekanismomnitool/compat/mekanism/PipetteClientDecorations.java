@@ -55,7 +55,41 @@ public final class PipetteClientDecorations {
             if (!OmniToolStateHelper.isMekaTool(stack)) {
                 return false;
             }
-            // Only show Pipette tank bar while in PIPETTE mode (leaves slot free for future fuel tank bar!)
+            // Antimatter tank bar (Particle Launcher mode)
+            if (ParticleAntimatterCompat.isParticleLauncherActive(stack)) {
+                var pData = stack.getOrDefault(ModDataComponents.PARTICLE_LAUNCHER.get(),
+                        icu.silvet.mekanismomnitool.core.unit.ParticleLauncherData.EMPTY);
+                if (pData.antimatterAmount() <= 0L) {
+                    return false;
+                }
+                int units = ParticleAntimatterCompat.getInstalledUnits(stack);
+                int width = Math.max(1, (int) Math.round(13.0 * pData.fillRatio(units)));
+                int bx = xOffset + 2;
+                int by = yOffset + 11;
+                graphics.fill(bx, by, bx + 13, by + 2, 0xFF000000);
+                graphics.fill(bx, by, bx + width, by + 1, 0xFFD966FF);
+                return false;
+            }
+            // Shared H2 / Ethylene fuel tank bar (Portable Processing modes)
+            if (FuelTankCompat.isPortableProcessingMode(stack)) {
+                var fData = stack.getOrDefault(ModDataComponents.FUEL_TANK.get(),
+                        icu.silvet.mekanismomnitool.core.unit.FuelTankData.EMPTY);
+                if (fData.isEmpty()) {
+                    return false;
+                }
+                int width = Math.max(1, (int) Math.round(13.0 * fData.fillRatio()));
+                int color = fData.isEthylene() ? 0xFFB8FF4D : 0xFFE6F7FF;
+                Holder<Chemical> holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(fData.gasId().get()).orElse(null);
+                if (holder != null) {
+                    color = 0xFF000000 | (holder.value().getTint() & 0x00FFFFFF);
+                }
+                int bx = xOffset + 2;
+                int by = yOffset + 11;
+                graphics.fill(bx, by, bx + 13, by + 2, 0xFF000000);
+                graphics.fill(bx, by, bx + width, by + 1, color);
+                return false;
+            }
+            // Only show Pipette tank bar while in PIPETTE mode
             if (OmniToolStateHelper.getActiveMode(stack) != InteractionMode.PIPETTE) {
                 return false;
             }
@@ -90,27 +124,57 @@ public final class PipetteClientDecorations {
             return;
         }
         var container = IModuleHelper.INSTANCE.getModuleContainer(stack);
-        if (container == null || !container.has(OmniToolModules.PIPETTE_UNIT)) {
+        if (container == null) {
             return;
         }
-        PipetteTankData tank = stack.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
-        if (!tank.isFluidEmpty()) {
-            FluidStack fluid = tank.toFluidStack();
-            if (!fluid.isEmpty()) {
-                event.getToolTip().add(Component.literal("§7流体: §b")
-                        .append(fluid.getHoverName())
-                        .append(Component.literal(" §7(" + fluid.getAmount() + " / " + PipetteTankData.MAX_CAPACITY_MB + " mB)")));
+        if (container.has(OmniToolModules.PIPETTE_UNIT)) {
+            PipetteTankData tank = stack.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
+            if (!tank.isFluidEmpty()) {
+                FluidStack fluid = tank.toFluidStack();
+                if (!fluid.isEmpty()) {
+                    event.getToolTip().add(Component.literal("§7流体: §b")
+                            .append(fluid.getHoverName())
+                            .append(Component.literal(" §7(" + fluid.getAmount() + " / " + PipetteTankData.MAX_CAPACITY_MB + " mB)")));
+                }
+            } else if (!tank.isChemicalEmpty()) {
+                Holder<Chemical> holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(tank.chemicalId().get()).orElse(null);
+                if (holder != null) {
+                    ChemicalStack chem = new ChemicalStack(holder, tank.chemicalAmount());
+                    event.getToolTip().add(Component.literal("§7化学品: §e")
+                            .append(chem.getTextComponent())
+                            .append(Component.literal(" §7(" + chem.getAmount() + " / " + PipetteTankData.MAX_CAPACITY_MB + " mB)")));
+                }
+            } else {
+                event.getToolTip().add(Component.literal("§8移液枪储罐: 空 (0 / " + PipetteTankData.MAX_CAPACITY_MB + " mB)"));
             }
-        } else if (!tank.isChemicalEmpty()) {
-            Holder<Chemical> holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(tank.chemicalId().get()).orElse(null);
-            if (holder != null) {
-                ChemicalStack chem = new ChemicalStack(holder, tank.chemicalAmount());
-                event.getToolTip().add(Component.literal("§7化学品: §e")
-                        .append(chem.getTextComponent())
-                        .append(Component.literal(" §7(" + chem.getAmount() + " / " + PipetteTankData.MAX_CAPACITY_MB + " mB)")));
+        }
+        if (container.has(OmniToolModules.PARTICLE_LAUNCHER_UNIT)) {
+            var pData = stack.getOrDefault(ModDataComponents.PARTICLE_LAUNCHER.get(),
+                    icu.silvet.mekanismomnitool.core.unit.ParticleLauncherData.EMPTY);
+            int units = ParticleAntimatterCompat.getInstalledUnits(stack);
+            if (pData.antimatterAmount() > 0L) {
+                event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.particle.antimatter",
+                        pData.antimatterAmount(), icu.silvet.mekanismomnitool.core.unit.ParticleLauncherData.maxCapacityMb(units)));
             }
-        } else {
-            event.getToolTip().add(Component.literal("§8移液枪储罐: 空 (0 / " + PipetteTankData.MAX_CAPACITY_MB + " mB)"));
+            if (pData.hasParticle()) {
+                ItemStack p = pData.toParticleStack();
+                if (!p.isEmpty()) {
+                    event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.particle.loaded",
+                            p.getHoverName(), p.getCount()));
+                }
+            }
+        }
+        if (FuelTankCompat.hasAnyPortableProcessingUnit(stack)) {
+            var fData = stack.getOrDefault(ModDataComponents.FUEL_TANK.get(),
+                    icu.silvet.mekanismomnitool.core.unit.FuelTankData.EMPTY);
+            if (!fData.isEmpty()) {
+                Holder<Chemical> holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(fData.gasId().get()).orElse(null);
+                Component gasName = holder != null
+                        ? new ChemicalStack(holder, fData.amount()).getTextComponent()
+                        : Component.literal(fData.gasId().get().toString());
+                event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.fuel.tank",
+                        gasName, fData.amount(), icu.silvet.mekanismomnitool.core.unit.FuelTankData.MAX_CAPACITY_MB));
+            }
         }
     }
 }

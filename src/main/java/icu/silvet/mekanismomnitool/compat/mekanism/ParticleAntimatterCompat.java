@@ -11,17 +11,9 @@ import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalHandler;
 import mekanism.api.gear.IModuleContainer;
 import mekanism.api.gear.IModuleHelper;
-import mekanism.common.registries.MekanismItems;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.Holder;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 /**
  * Independent Antimatter chemical tank capability & client decorations for the High-Energy Particle Launcher Unit (§4.4).
@@ -49,54 +41,6 @@ public final class ParticleAntimatterCompat {
 
     public static IChemicalHandler createChemicalHandler(ItemStack stack) {
         return new AntimatterChemicalHandler(stack);
-    }
-
-    public static void registerClientListeners(IEventBus modEventBus) {
-        modEventBus.addListener(ParticleAntimatterCompat::onRegisterItemDecorators);
-        NeoForge.EVENT_BUS.addListener(ParticleAntimatterCompat::onItemTooltip);
-    }
-
-    private static void onRegisterItemDecorators(RegisterItemDecorationsEvent event) {
-        event.register(MekanismItems.MEKA_TOOL.get(), (GuiGraphics graphics, Font font, ItemStack stack, int xOffset, int yOffset) -> {
-            if (!isParticleLauncherActive(stack)) {
-                return false;
-            }
-            ParticleLauncherData data = stack.getOrDefault(ModDataComponents.PARTICLE_LAUNCHER.get(), ParticleLauncherData.EMPTY);
-            if (data.antimatterAmount() <= 0L) {
-                return false;
-            }
-            int units = getInstalledUnits(stack);
-            int width = Math.max(1, (int) Math.round(13.0 * data.fillRatio(units)));
-            int bx = xOffset + 2;
-            int by = yOffset + 11;
-            graphics.fill(bx, by, bx + 13, by + 2, 0xFF000000);
-            graphics.fill(bx, by, bx + width, by + 1, 0xFFD966FF);
-            return false;
-        });
-    }
-
-    private static void onItemTooltip(ItemTooltipEvent event) {
-        ItemStack stack = event.getItemStack();
-        if (!OmniToolStateHelper.isMekaTool(stack)) {
-            return;
-        }
-        IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(stack);
-        if (container == null || !container.has(OmniToolModules.PARTICLE_LAUNCHER_UNIT)) {
-            return;
-        }
-        ParticleLauncherData data = stack.getOrDefault(ModDataComponents.PARTICLE_LAUNCHER.get(), ParticleLauncherData.EMPTY);
-        int units = getInstalledUnits(stack);
-        if (data.antimatterAmount() > 0L) {
-            event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.particle.antimatter",
-                    data.antimatterAmount(), ParticleLauncherData.maxCapacityMb(units)));
-        }
-        if (data.hasParticle()) {
-            ItemStack p = data.toParticleStack();
-            if (!p.isEmpty()) {
-                event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.particle.loaded",
-                        p.getHoverName(), p.getCount()));
-            }
-        }
     }
 
     private static final class AntimatterChemicalHandler implements IChemicalHandler {

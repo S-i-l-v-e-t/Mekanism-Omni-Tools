@@ -12,17 +12,10 @@ import mekanism.api.chemical.IChemicalHandler;
 import mekanism.api.gear.IModuleContainer;
 import mekanism.api.gear.IModuleHelper;
 import mekanism.common.registries.MekanismItems;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.Holder;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 /**
  * Shared Hydrogen / Ethylene gas fuel tank capability & client decorations for the Portable Processing Group (§4.5):
@@ -183,50 +176,6 @@ public final class FuelTankCompat {
             return true;
         }
         return false;
-    }
-
-    public static void registerClientListeners(IEventBus modEventBus) {
-        modEventBus.addListener(FuelTankCompat::onRegisterItemDecorators);
-        NeoForge.EVENT_BUS.addListener(FuelTankCompat::onItemTooltip);
-    }
-
-    private static void onRegisterItemDecorators(RegisterItemDecorationsEvent event) {
-        event.register(MekanismItems.MEKA_TOOL.get(), (GuiGraphics graphics, Font font, ItemStack stack, int xOffset, int yOffset) -> {
-            if (!isPortableProcessingMode(stack)) {
-                return false;
-            }
-            FuelTankData data = stack.getOrDefault(ModDataComponents.FUEL_TANK.get(), FuelTankData.EMPTY);
-            if (data.isEmpty()) {
-                return false;
-            }
-            int width = Math.max(1, (int) Math.round(13.0 * data.fillRatio()));
-            int color = data.isEthylene() ? 0xFFB8FF4D : 0xFFE6F7FF;
-            Holder<Chemical> holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(data.gasId().get()).orElse(null);
-            if (holder != null) {
-                color = 0xFF000000 | (holder.value().getTint() & 0x00FFFFFF);
-            }
-            int bx = xOffset + 2;
-            int by = yOffset + 11;
-            graphics.fill(bx, by, bx + 13, by + 2, 0xFF000000);
-            graphics.fill(bx, by, bx + width, by + 1, color);
-            return false;
-        });
-    }
-
-    private static void onItemTooltip(ItemTooltipEvent event) {
-        ItemStack stack = event.getItemStack();
-        if (!OmniToolStateHelper.isMekaTool(stack) || !hasAnyPortableProcessingUnit(stack)) {
-            return;
-        }
-        FuelTankData data = stack.getOrDefault(ModDataComponents.FUEL_TANK.get(), FuelTankData.EMPTY);
-        if (!data.isEmpty()) {
-            Holder<Chemical> holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(data.gasId().get()).orElse(null);
-            Component gasName = holder != null
-                    ? new ChemicalStack(holder, data.amount()).getTextComponent()
-                    : Component.literal(data.gasId().get().toString());
-            event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.fuel.tank",
-                    gasName, data.amount(), FuelTankData.MAX_CAPACITY_MB));
-        }
     }
 
     private static final class FuelChemicalHandler implements IChemicalHandler {
