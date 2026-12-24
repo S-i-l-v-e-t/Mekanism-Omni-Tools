@@ -18,13 +18,15 @@ import java.util.UUID;
  * - Bound Mekanism QIO frequency (name, owner UUID, security mode)
  * - Ghost filter list (up to 9 item ResourceLocations; blacklist/whitelist controlled by module config)
  * - Bound AE2 Quantum Entangled Singularity ID (0L = unbound)
+ * - enabled: toggled via LAlt + Mekanism radial wheel (default: true)
  */
 public record QuantumExtractionData(
         Optional<String> qioFreqName,
         Optional<UUID> qioOwnerUuid,
         String qioSecurity,
         List<ResourceLocation> filterItems,
-        long ae2SingularityId
+        long ae2SingularityId,
+        boolean enabled
 ) {
     public static final int MAX_FILTER_SLOTS = 9;
 
@@ -33,7 +35,8 @@ public record QuantumExtractionData(
             Optional.empty(),
             "PUBLIC",
             List.of(),
-            0L
+            0L,
+            true
     );
 
     public static final Codec<QuantumExtractionData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -41,7 +44,8 @@ public record QuantumExtractionData(
             UUIDUtil.CODEC.optionalFieldOf("qio_owner_uuid").forGetter(QuantumExtractionData::qioOwnerUuid),
             Codec.STRING.optionalFieldOf("qio_security", "PUBLIC").forGetter(QuantumExtractionData::qioSecurity),
             ResourceLocation.CODEC.listOf().optionalFieldOf("filter_items", List.of()).forGetter(QuantumExtractionData::filterItems),
-            Codec.LONG.optionalFieldOf("ae2_singularity_id", 0L).forGetter(QuantumExtractionData::ae2SingularityId)
+            Codec.LONG.optionalFieldOf("ae2_singularity_id", 0L).forGetter(QuantumExtractionData::ae2SingularityId),
+            Codec.BOOL.optionalFieldOf("enabled", true).forGetter(QuantumExtractionData::enabled)
     ).apply(instance, QuantumExtractionData::new));
 
     public static final StreamCodec<ByteBuf, QuantumExtractionData> STREAM_CODEC = StreamCodec.composite(
@@ -50,6 +54,7 @@ public record QuantumExtractionData(
             ByteBufCodecs.STRING_UTF8, QuantumExtractionData::qioSecurity,
             ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_FILTER_SLOTS)), QuantumExtractionData::filterItems,
             ByteBufCodecs.VAR_LONG, QuantumExtractionData::ae2SingularityId,
+            ByteBufCodecs.BOOL, QuantumExtractionData::enabled,
             QuantumExtractionData::new
     );
 
@@ -61,6 +66,10 @@ public record QuantumExtractionData(
         return ae2SingularityId != 0L;
     }
 
+    public QuantumExtractionData withEnabled(boolean nextEnabled) {
+        return new QuantumExtractionData(qioFreqName, qioOwnerUuid, qioSecurity, filterItems, ae2SingularityId, nextEnabled);
+    }
+
     /** Binding a QIO frequency clears any bound AE2 singularity (mutually exclusive). */
     public QuantumExtractionData withQioFrequency(String name, UUID owner, String security) {
         return new QuantumExtractionData(
@@ -68,16 +77,17 @@ public record QuantumExtractionData(
                 Optional.ofNullable(owner),
                 security == null ? "PUBLIC" : security,
                 filterItems,
-                0L
+                0L,
+                enabled
         );
     }
 
     /** Binding an AE2 singularity clears any bound QIO frequency (mutually exclusive). */
     public QuantumExtractionData withSingularityId(long id) {
         if (id != 0L) {
-            return new QuantumExtractionData(Optional.empty(), Optional.empty(), "PUBLIC", filterItems, id);
+            return new QuantumExtractionData(Optional.empty(), Optional.empty(), "PUBLIC", filterItems, id, enabled);
         }
-        return new QuantumExtractionData(qioFreqName, qioOwnerUuid, qioSecurity, filterItems, 0L);
+        return new QuantumExtractionData(qioFreqName, qioOwnerUuid, qioSecurity, filterItems, 0L, enabled);
     }
 
     public QuantumExtractionData withToggledFilterItem(ResourceLocation itemId) {
@@ -90,11 +100,11 @@ public record QuantumExtractionData(
         } else if (next.size() < MAX_FILTER_SLOTS) {
             next.add(itemId);
         }
-        return new QuantumExtractionData(qioFreqName, qioOwnerUuid, qioSecurity, List.copyOf(next), ae2SingularityId);
+        return new QuantumExtractionData(qioFreqName, qioOwnerUuid, qioSecurity, List.copyOf(next), ae2SingularityId, enabled);
     }
 
     public QuantumExtractionData withClearedFilters() {
-        return new QuantumExtractionData(qioFreqName, qioOwnerUuid, qioSecurity, List.of(), ae2SingularityId);
+        return new QuantumExtractionData(qioFreqName, qioOwnerUuid, qioSecurity, List.of(), ae2SingularityId, enabled);
     }
 
     /**

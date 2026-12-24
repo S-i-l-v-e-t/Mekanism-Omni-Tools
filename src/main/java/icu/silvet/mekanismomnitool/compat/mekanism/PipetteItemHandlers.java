@@ -32,7 +32,7 @@ public final class PipetteItemHandlers {
             return false;
         }
         var container = mekanism.api.gear.IModuleHelper.INSTANCE.getModuleContainer(stack);
-        return container != null && container.has(OmniToolModules.PIPETTE_UNIT);
+        return container != null && container.hasEnabled(OmniToolModules.PIPETTE_UNIT);
     }
 
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
@@ -177,8 +177,7 @@ public final class PipetteItemHandlers {
             int space = PipetteTankData.MAX_CAPACITY_MB - cur.getAmount();
             int filled = Math.min(Math.min(space, resource.getAmount()), budget);
             if (filled > 0 && action.execute()) {
-                ResourceLocation id = BuiltInRegistries.FLUID.getKey(resource.getFluid());
-                stack.set(ModDataComponents.PIPETTE_TANK.get(), d.withFluidAndBudget(id, cur.getAmount() + filled, step, filled));
+                stack.set(ModDataComponents.PIPETTE_TANK.get(), d.withFluidAndBudget(resource, cur.getAmount() + filled, step, filled));
             }
             return filled;
         }

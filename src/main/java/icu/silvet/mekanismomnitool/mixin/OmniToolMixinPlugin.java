@@ -36,7 +36,8 @@ public final class OmniToolMixinPlugin implements IMixinConfigPlugin {
                 || mixinClassName.endsWith(".HUDRendererMixin")) {
             return LoadingModList.get().getModFileById("mekanism") != null;
         }
-        if (mixinClassName.endsWith(".CreateRadialWrenchHandlerMixin")) {
+        if (mixinClassName.endsWith(".CreateRadialWrenchHandlerMixin")
+                || mixinClassName.endsWith(".CreateFluidHelperMixin")) {
             return LoadingModList.get().getModFileById("create") != null;
         }
         if (mixinClassName.endsWith(".AE2ItemMenuHostLocatorMixin")) {

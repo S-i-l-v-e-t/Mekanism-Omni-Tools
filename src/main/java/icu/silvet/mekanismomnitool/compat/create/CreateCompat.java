@@ -167,8 +167,8 @@ public final class CreateCompat {
             }
             if (done) {
                 level.playSound(null, pos, SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 0.7F, 1.0F);
-                player.displayClientMessage(Component.literal("§b注液完成: §r").append(filledRef[0].getHoverName())
-                        .append(Component.literal(" §7(-" + reqRef[0] + " mB)")), true);
+                player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.filled_item",
+                        filledRef[0].getHoverName(), reqRef[0]), true);
                 return InteractionResult.CONSUME;
             }
             return InteractionResult.PASS;
@@ -197,8 +197,8 @@ public final class CreateCompat {
                     payForFilling(player, tool, required);
                     insertOrDropAbove(level, pos, itemHandler, result);
                     level.playSound(null, pos, SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 0.7F, 1.0F);
-                    player.displayClientMessage(Component.literal("§b注液完成: §r").append(result.getHoverName())
-                            .append(Component.literal(" §7(-" + required + " mB)")), true);
+                    player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.filled_item",
+                            result.getHoverName(), required), true);
                     return InteractionResult.CONSUME;
                 }
                 // Rollback if FillingBySpout returned empty
@@ -243,8 +243,8 @@ public final class CreateCompat {
         payForFilling(player, tool, required);
         player.getInventory().placeItemBackInInventory(result);
         level.playSound(null, player.blockPosition(), SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 0.7F, 1.0F);
-        player.displayClientMessage(Component.literal("§b注液完成: §r").append(result.getHoverName())
-                .append(Component.literal(" §7(-" + required + " mB)")), true);
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.filled_item",
+                result.getHoverName(), required), true);
         return InteractionResult.CONSUME;
     }
 

@@ -170,7 +170,7 @@ public final class OmniToolEvents {
                     stack.set(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.PIPETTE_TANK.get(), tank.withResetBudget());
                 }
                 player.displayClientMessage(
-                        net.minecraft.network.chat.Component.literal("§a移液枪储罐额度已重置: §f" + state.pipetteStepMb() + " mB"),
+                        net.minecraft.network.chat.Component.translatable("message.mekanismomnitool.pipette.budget_reset", state.pipetteStepMb()),
                         true
                 );
             }

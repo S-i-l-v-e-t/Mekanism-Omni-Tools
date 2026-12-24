@@ -73,10 +73,13 @@ public final class QuantumQioCompat {
             return;
         }
         IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(tool);
-        if (container == null || !container.has(OmniToolModules.QUANTUM_EXTRACTION_UNIT)) {
+        if (container == null || !container.hasEnabled(OmniToolModules.QUANTUM_EXTRACTION_UNIT)) {
             return;
         }
         QuantumExtractionData data = tool.getOrDefault(ModDataComponents.QUANTUM_EXTRACTION.get(), QuantumExtractionData.EMPTY);
+        if (!data.enabled()) {
+            return;
+        }
         boolean useQio = data.hasQioFrequency();
         boolean useAe2 = !useQio && data.hasSingularity() && ModList.get().isLoaded("ae2");
         if (!useQio && !useAe2) {

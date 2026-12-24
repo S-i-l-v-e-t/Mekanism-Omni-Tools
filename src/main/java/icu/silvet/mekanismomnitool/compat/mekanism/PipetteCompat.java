@@ -125,20 +125,21 @@ public final class PipetteCompat {
         }
         FluidStack simulated = current.isEmpty()
                 ? target.drain(toPull, IFluidHandler.FluidAction.SIMULATE)
-                : target.drain(new FluidStack(current.getFluid(), toPull), IFluidHandler.FluidAction.SIMULATE);
+                : target.drain(current.copyWithAmount(toPull), IFluidHandler.FluidAction.SIMULATE);
         if (simulated.isEmpty()) {
+            return false;
+        }
+        if (!current.isEmpty() && !FluidStack.isSameFluidSameComponents(current, simulated)) {
             return false;
         }
         FluidStack drained = target.drain(simulated, IFluidHandler.FluidAction.EXECUTE);
         if (drained.isEmpty()) {
             return false;
         }
-        ResourceLocation id = BuiltInRegistries.FLUID.getKey(drained.getFluid());
         int total = current.isEmpty() ? drained.getAmount() : current.getAmount() + drained.getAmount();
-        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(id, total));
-        player.displayClientMessage(Component.literal("§b+" + drained.getAmount() + " mB §r")
-                .append(drained.getHoverName())
-                .append(Component.literal(" §7(" + total + " mB)")), true);
+        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(drained, total));
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.pull_fluid",
+                drained.getAmount(), drained.getHoverName(), total), true);
         return true;
     }
 
@@ -148,16 +149,15 @@ public final class PipetteCompat {
             return false;
         }
         int toPush = Math.min(stepMb, current.getAmount());
-        int filled = target.fill(new FluidStack(current.getFluid(), toPush), IFluidHandler.FluidAction.EXECUTE);
+        int filled = target.fill(current.copyWithAmount(toPush), IFluidHandler.FluidAction.EXECUTE);
         if (filled <= 0) {
             return false;
         }
         int remaining = current.getAmount() - filled;
         ResourceLocation id = remaining > 0 ? tankData.fluidId().orElse(null) : null;
         tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(id, remaining));
-        player.displayClientMessage(Component.literal("§6-" + filled + " mB §r")
-                .append(current.getHoverName())
-                .append(Component.literal(" §7(" + remaining + " mB)")), true);
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.push_fluid",
+                filled, current.getHoverName(), remaining), true);
         return true;
     }
 
@@ -182,7 +182,7 @@ public final class PipetteCompat {
         }
         // Radiation shielding safety check
         if (simulated.getChemical().has(ChemicalAttributes.Radiation.class) && !hasRadiationShielding(player, tool)) {
-            player.displayClientMessage(Component.literal("§c需要安装辐射屏蔽单元才能转移放射性化学品！"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.need_radiation_shielding"), true);
             return true;
         }
         ChemicalStack drained = target.extractChemical(simulated, Action.EXECUTE);
@@ -192,9 +192,8 @@ public final class PipetteCompat {
         ResourceLocation id = MekanismAPI.CHEMICAL_REGISTRY.getKey(drained.getChemical());
         long total = tankData.isChemicalEmpty() ? drained.getAmount() : tankData.chemicalAmount() + drained.getAmount();
         tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withChemical(id, total));
-        player.displayClientMessage(Component.literal("§e+" + drained.getAmount() + " mB §r")
-                .append(drained.getTextComponent())
-                .append(Component.literal(" §7(" + total + " mB)")), true);
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.pull_chemical",
+                drained.getAmount(), drained.getTextComponent(), total), true);
         return true;
     }
 
@@ -213,9 +212,8 @@ public final class PipetteCompat {
         long remaining = tankData.chemicalAmount() - inserted;
         ResourceLocation id = remaining > 0L ? tankData.chemicalId().orElse(null) : null;
         tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withChemical(id, remaining));
-        player.displayClientMessage(Component.literal("§6-" + inserted + " mB §r")
-                .append(toInsert.getTextComponent())
-                .append(Component.literal(" §7(" + remaining + " mB)")), true);
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.push_chemical",
+                inserted, toInsert.getTextComponent(), remaining), true);
         return true;
     }
 
@@ -240,14 +238,14 @@ public final class PipetteCompat {
             }
         }
         if (converted.getChemical().has(ChemicalAttributes.Radiation.class) && !hasRadiationShielding(player, tool)) {
-            player.displayClientMessage(Component.literal("§c需要安装辐射屏蔽单元才能转移放射性化学品！"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.need_radiation_shielding"), true);
             return true;
         }
         if (converted.getAmount() > space) {
             return false;
         }
         if (!player.isCreative() && !RotaryConvertHelper.tryConsumeEnergy(tool, converted.getAmount(), false)) {
-            player.displayClientMessage(Component.literal("§c能量不足，无法执行自动气液转换！"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.no_energy_convert"), true);
             return true;
         }
         FluidStack drained = target.drain(simFluid, IFluidHandler.FluidAction.EXECUTE);
@@ -264,9 +262,8 @@ public final class PipetteCompat {
         ResourceLocation id = MekanismAPI.CHEMICAL_REGISTRY.getKey(actualChem.getChemical());
         long total = tankData.chemicalAmount() + actualChem.getAmount();
         tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withChemical(id, total));
-        player.displayClientMessage(Component.literal("§e+" + actualChem.getAmount() + " mB §r")
-                .append(actualChem.getTextComponent())
-                .append(Component.literal(" §8(气液转换) §7(" + total + " mB)")), true);
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.pull_chemical_converted",
+                actualChem.getAmount(), actualChem.getTextComponent(), total), true);
         return true;
     }
 
@@ -286,11 +283,11 @@ public final class PipetteCompat {
             return false;
         }
         if (simChem.getChemical().has(ChemicalAttributes.Radiation.class) && !hasRadiationShielding(player, tool)) {
-            player.displayClientMessage(Component.literal("§c需要安装辐射屏蔽单元才能转移放射性化学品！"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.need_radiation_shielding"), true);
             return true;
         }
         if (!player.isCreative() && !RotaryConvertHelper.tryConsumeEnergy(tool, converted.getAmount(), false)) {
-            player.displayClientMessage(Component.literal("§c能量不足，无法进行气液冷凝转换！"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.no_energy_convert"), true);
             return false;
         }
         ChemicalStack drained = target.extractChemical(simChem, Action.EXECUTE);
@@ -304,9 +301,8 @@ public final class PipetteCompat {
         ResourceLocation id = BuiltInRegistries.FLUID.getKey(actualFluid.getFluid());
         int total = Math.min(PipetteTankData.MAX_CAPACITY_MB, current.getAmount() + actualFluid.getAmount());
         tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(id, total));
-        player.displayClientMessage(Component.literal("§b+" + actualFluid.getAmount() + " mB §r")
-                .append(actualFluid.getHoverName())
-                .append(Component.literal(" §8(气液转换) §7(" + total + " mB)")), true);
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.pull_fluid_converted",
+                actualFluid.getAmount(), actualFluid.getHoverName(), total), true);
         return true;
     }
 
@@ -326,7 +322,7 @@ public final class PipetteCompat {
             return false;
         }
         if (!player.isCreative() && !RotaryConvertHelper.tryConsumeEnergy(tool, canFill, false)) {
-            player.displayClientMessage(Component.literal("§c能量不足，无法进行气液冷凝转换！"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.no_energy_convert"), true);
             return false;
         }
         int filled = target.fill(converted.copyWithAmount(canFill), IFluidHandler.FluidAction.EXECUTE);
@@ -339,9 +335,8 @@ public final class PipetteCompat {
         long remaining = Math.max(0L, tankData.chemicalAmount() - filled);
         ResourceLocation id = remaining > 0L ? tankData.chemicalId().orElse(null) : null;
         tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withChemical(id, remaining));
-        player.displayClientMessage(Component.literal("§6-" + filled + " mB §r")
-                .append(converted.getHoverName())
-                .append(Component.literal(" §8(气液转换) §7(" + remaining + " mB)")), true);
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.push_fluid_converted",
+                filled, converted.getHoverName(), remaining), true);
         return true;
     }
 
@@ -362,7 +357,7 @@ public final class PipetteCompat {
             return false;
         }
         if (!player.isCreative() && !RotaryConvertHelper.tryConsumeEnergy(tool, canInsert, false)) {
-            player.displayClientMessage(Component.literal("§c能量不足，无法执行自动气液转换！"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.no_energy_convert"), true);
             return true;
         }
         ChemicalStack remainder = target.insertChemical(converted, Action.EXECUTE);
@@ -376,9 +371,8 @@ public final class PipetteCompat {
         int remaining = Math.max(0, current.getAmount() - (int) inserted);
         ResourceLocation id = remaining > 0 ? tankData.fluidId().orElse(null) : null;
         tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(id, remaining));
-        player.displayClientMessage(Component.literal("§6-" + inserted + " mB §r")
-                .append(converted.getTextComponent())
-                .append(Component.literal(" §8(气液转换) §7(" + remaining + " mB)")), true);
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.push_chemical_converted",
+                inserted, converted.getTextComponent(), remaining), true);
         return true;
     }
 
@@ -400,7 +394,7 @@ public final class PipetteCompat {
         }
         OmniToolState state = OmniToolStateHelper.getState(tool);
         IModuleContainer mc = IModuleHelper.INSTANCE.getModuleContainer(tool);
-        if (mc == null || !mc.has(OmniToolModules.PIPETTE_UNIT)) {
+        if (mc == null || !mc.hasEnabled(OmniToolModules.PIPETTE_UNIT)) {
             return false;
         }
         int stepMb = state.pipetteStepMb();
@@ -425,12 +419,11 @@ public final class PipetteCompat {
                 int maxPull = Math.min(stepMb, space);
                 FluidStack sim = cur.isEmpty()
                         ? otherFluid.drain(maxPull, IFluidHandler.FluidAction.SIMULATE)
-                        : otherFluid.drain(new FluidStack(cur.getFluid(), maxPull), IFluidHandler.FluidAction.SIMULATE);
+                        : otherFluid.drain(cur.copyWithAmount(maxPull), IFluidHandler.FluidAction.SIMULATE);
                 if (!sim.isEmpty() && (cur.isEmpty() || FluidStack.isSameFluidSameComponents(cur, sim))) {
                     FluidStack drained = otherFluid.drain(sim, IFluidHandler.FluidAction.EXECUTE);
                     if (!drained.isEmpty()) {
-                        ResourceLocation id = BuiltInRegistries.FLUID.getKey(drained.getFluid());
-                        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(id, cur.getAmount() + drained.getAmount()));
+                        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(drained, cur.getAmount() + drained.getAmount()));
                         otherAccess.set(otherFluid.getContainer());
                         player.playSound(SoundEvents.BUCKET_FILL, 0.7F, 1.0F);
                         return true;
@@ -478,7 +471,7 @@ public final class PipetteCompat {
                 }
                 if (!sim.isEmpty()) {
                     if (sim.getChemical().has(ChemicalAttributes.Radiation.class) && !hasRadiationShielding(player, tool)) {
-                        player.displayClientMessage(Component.literal("§c需要安装辐射屏蔽单元才能转移放射性化学品！"), true);
+                        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.need_radiation_shielding"), true);
                         return true;
                     }
                     ChemicalStack extracted = otherChem.extractChemical(sim, Action.EXECUTE);
@@ -516,7 +509,7 @@ public final class PipetteCompat {
     public static void clearPipetteTankWithRadiationLeak(Player player, ItemStack tool) {
         PipetteTankData tankData = tool.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
         if (tankData.isEmpty()) {
-            player.displayClientMessage(Component.literal("§8移液枪储罐已经是空的"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.empty"), true);
             return;
         }
         boolean leaked = false;
@@ -530,9 +523,9 @@ public final class PipetteCompat {
         }
         tool.set(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
         if (leaked) {
-            player.displayClientMessage(Component.literal("§4警告：已清空移液枪，放射性化学品已泄露！"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.cleared_radiation"), true);
         } else {
-            player.displayClientMessage(Component.literal("§e移液枪已清空"), true);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.cleared"), true);
         }
     }
 
@@ -593,7 +586,7 @@ public final class PipetteCompat {
             }
             if (!player.isCreative() && !RotaryConvertHelper.tryConsumeEnergy(tool, amountMb, execute)) {
                 if (!execute) {
-                    player.displayClientMessage(Component.literal("§c能量不足，无法进行气液冷凝转换！"), true);
+                    player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.no_energy_convert"), true);
                 }
                 return false;
             }

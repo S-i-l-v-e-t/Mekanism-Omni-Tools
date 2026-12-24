@@ -28,7 +28,7 @@ public abstract class GuiTankBarDropperMixin {
     private Item mot$treatMekaToolAsGaugeDropper(ItemStack stack) {
         if (OmniToolStateHelper.isMekaTool(stack)) {
             var container = IModuleHelper.INSTANCE.getModuleContainer(stack);
-            if (container != null && container.has(OmniToolModules.PIPETTE_UNIT)) {
+            if (container != null && container.hasEnabled(OmniToolModules.PIPETTE_UNIT)) {
                 return MekanismItems.GAUGE_DROPPER.get();
             }
         }

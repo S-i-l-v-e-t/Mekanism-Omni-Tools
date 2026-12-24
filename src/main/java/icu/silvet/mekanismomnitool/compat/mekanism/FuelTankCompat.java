@@ -42,9 +42,9 @@ public final class FuelTankCompat {
 
     public static boolean hasAnyPortableProcessingUnit(ItemStack stack) {
         IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(stack);
-        return container != null && (container.has(OmniToolModules.MIXER_UNIT)
-                || container.has(OmniToolModules.FORGE_HAMMER_UNIT)
-                || container.has(OmniToolModules.PRECISION_ASSEMBLY_UNIT));
+        return container != null && (container.hasEnabled(OmniToolModules.MIXER_UNIT)
+                || container.hasEnabled(OmniToolModules.FORGE_HAMMER_UNIT)
+                || container.hasEnabled(OmniToolModules.PRECISION_ASSEMBLY_UNIT));
     }
 
     public static IChemicalHandler createChemicalHandler(ItemStack stack) {

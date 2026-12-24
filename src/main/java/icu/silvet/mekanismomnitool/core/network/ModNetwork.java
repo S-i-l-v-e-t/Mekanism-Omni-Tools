@@ -82,6 +82,11 @@ public final class ModNetwork {
                 SyncSchematicBlocksPayload.STREAM_CODEC,
                 SyncSchematicBlocksPayload::handle
         );
+        registrar.playToServer(
+                SetQuantumEnabledPayload.TYPE,
+                SetQuantumEnabledPayload.STREAM_CODEC,
+                SetQuantumEnabledPayload::handle
+        );
     }
 
     public record SetOmniModePayload(byte kind, String value) implements CustomPacketPayload {
@@ -158,7 +163,7 @@ public final class ModNetwork {
                     stack.set(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.PIPETTE_TANK.get(), tank.withResetBudget());
                 }
                 player.displayClientMessage(
-                        net.minecraft.network.chat.Component.literal("§b移液枪 I/O: §f" + updated.pipetteStepMb() + " mB"),
+                        net.minecraft.network.chat.Component.translatable("message.mekanismomnitool.pipette.io_set", updated.pipetteStepMb()),
                         true
                 );
             });
@@ -544,6 +549,41 @@ public final class ModNetwork {
                         payload.owner, payload.file, raw);
                 context.player().displayClientMessage(
                         net.minecraft.network.chat.Component.translatable("message.mekanismomnitool.projection.synced", payload.file, raw.size()),
+                        true
+                );
+            });
+        }
+    }
+
+    public record SetQuantumEnabledPayload(boolean enabled) implements CustomPacketPayload {
+        public static final Type<SetQuantumEnabledPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(MekanismOmniTool.MOD_ID, "set_quantum_enabled"));
+
+        public static final StreamCodec<ByteBuf, SetQuantumEnabledPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, SetQuantumEnabledPayload::enabled,
+                SetQuantumEnabledPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+
+        public static void handle(SetQuantumEnabledPayload payload, IPayloadContext context) {
+            context.enqueueWork(() -> {
+                if (!(context.player() instanceof ServerPlayer player)) {
+                    return;
+                }
+                ItemStack stack = player.getMainHandItem();
+                if (!OmniToolStateHelper.isMekaTool(stack)) {
+                    return;
+                }
+                var type = icu.silvet.mekanismomnitool.core.unit.ModDataComponents.QUANTUM_EXTRACTION.get();
+                var data = stack.getOrDefault(type, icu.silvet.mekanismomnitool.core.unit.QuantumExtractionData.EMPTY);
+                stack.set(type, data.withEnabled(payload.enabled));
+                player.displayClientMessage(
+                        net.minecraft.network.chat.Component.translatable(
+                                payload.enabled ? "radial.mekanismomnitool.quantum_on" : "radial.mekanismomnitool.quantum_off"),
                         true
                 );
             });

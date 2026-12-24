@@ -69,7 +69,7 @@ public abstract class PacketDropperUseMixin {
             return;
         }
         IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(stack);
-        if (container == null || !container.has(OmniToolModules.PIPETTE_UNIT)) {
+        if (container == null || !container.hasEnabled(OmniToolModules.PIPETTE_UNIT)) {
             return;
         }
         ci.cancel();
@@ -139,11 +139,11 @@ public abstract class PacketDropperUseMixin {
                         }
                         if (same) {
                             if (converted.getChemical().has(ChemicalAttributes.Radiation.class) && !mot$hasRadiationShielding(player, stack)) {
-                                player.displayClientMessage(Component.literal("§c需要安装辐射屏蔽单元才能转移放射性化学品！"), true);
+                                player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.need_radiation_shielding"), true);
                                 return;
                             }
                             if (!player.isCreative() && !RotaryConvertHelper.tryConsumeEnergy(stack, converted.getAmount(), false)) {
-                                player.displayClientMessage(Component.literal("§c能量不足，无法执行自动气液转换！"), true);
+                                player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.no_energy_convert"), true);
                                 return;
                             }
                             FluidStack extracted = tank.extract(simFluid.getAmount(), Action.EXECUTE, AutomationType.MANUAL);
@@ -175,15 +175,14 @@ public abstract class PacketDropperUseMixin {
             }
             FluidStack extracted = tank.extract(toPull, Action.EXECUTE, AutomationType.MANUAL);
             if (!extracted.isEmpty()) {
-                ResourceLocation id = BuiltInRegistries.FLUID.getKey(extracted.getFluid());
-                stack.set(ModDataComponents.PIPETTE_TANK.get(), data.withFluid(id, cur.getAmount() + extracted.getAmount()));
+                stack.set(ModDataComponents.PIPETTE_TANK.get(), data.withFluid(extracted, cur.getAmount() + extracted.getAmount()));
                 player.containerMenu.broadcastChanges();
             }
         } else if (action == DropperAction.DRAIN_DROPPER) {
             FluidStack cur = data.toFluidStack();
             if (!cur.isEmpty()) {
                 int toPush = Math.min(stepMb, cur.getAmount());
-                FluidStack remainder = tank.insert(new FluidStack(cur.getFluid(), toPush), Action.EXECUTE, AutomationType.MANUAL);
+                FluidStack remainder = tank.insert(cur.copyWithAmount(toPush), Action.EXECUTE, AutomationType.MANUAL);
                 int inserted = toPush - remainder.getAmount();
                 if (inserted > 0) {
                     int remaining = cur.getAmount() - inserted;
@@ -238,7 +237,7 @@ public abstract class PacketDropperUseMixin {
             }
             ChemicalStack tankStack = tank.getStack();
             if (tankStack.getChemical().has(ChemicalAttributes.Radiation.class) && !mot$hasRadiationShielding(player, stack)) {
-                player.displayClientMessage(Component.literal("§c需要安装辐射屏蔽单元才能转移放射性化学品！"), true);
+                player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.need_radiation_shielding"), true);
                 return;
             }
             if (!data.isFluidEmpty()) {

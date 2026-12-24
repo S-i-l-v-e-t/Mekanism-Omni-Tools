@@ -140,7 +140,7 @@ public final class MekanismCompat {
     private static void syncMekUpgradesOnPaste(Player player, ItemStack tool, IUpgradeTile target, CompoundTag upgradesTag) {
         TileComponentUpgrade comp = target.getComponent();
         IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(tool);
-        boolean hasQuantum = container != null && container.has(OmniToolModules.QUANTUM_EXTRACTION_UNIT);
+        boolean hasQuantum = container != null && container.hasEnabled(OmniToolModules.QUANTUM_EXTRACTION_UNIT);
         boolean autoCraft = hasQuantum && OmniToolModules.QuantumExtractionModule.isAutoCraftUpgrades(tool);
 
         for (String key : upgradesTag.getAllKeys()) {
@@ -203,6 +203,9 @@ public final class MekanismCompat {
     public static double getLaserRangeBonus(ItemStack stack) {
         IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(stack);
         if (container == null) {
+            return 0.0;
+        }
+        if (!container.hasEnabled(OmniToolModules.LASER_INTERACTION_UNIT)) {
             return 0.0;
         }
         int units = container.installedCount(OmniToolModules.LASER_INTERACTION_UNIT);

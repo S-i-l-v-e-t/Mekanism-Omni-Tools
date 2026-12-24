@@ -44,6 +44,13 @@ public abstract class GuiRadialSelectorMixin {
             if (this.selection instanceof icu.silvet.mekanismomnitool.compat.mekanism.FuelHeatRadialCompat.HeatRadialMode hrm) {
                 PacketDistributor.sendToServer(new ModNetwork.SetFuelHeatModePayload(hrm.heatMode()));
             }
+            return;
+        }
+        if (icu.silvet.mekanismomnitool.compat.mekanism.QuantumToggleRadialCompat.isQuantumRadialData(radialData)) {
+            ci.cancel();
+            if (this.selection instanceof icu.silvet.mekanismomnitool.compat.mekanism.QuantumToggleRadialCompat.ToggleMode tm) {
+                PacketDistributor.sendToServer(new ModNetwork.SetQuantumEnabledPayload(tm.enabled()));
+            }
         }
     }
     @Redirect(

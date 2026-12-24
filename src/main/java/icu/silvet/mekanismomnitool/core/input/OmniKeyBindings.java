@@ -20,10 +20,18 @@ public final class OmniKeyBindings {
             CATEGORY
     );
 
+    public static final KeyMapping SECONDARY_MODIFIER = new KeyMapping(
+            "key.mekanismomnitool.secondary_modifier",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_LEFT_ALT,
+            CATEGORY
+    );
+
     private OmniKeyBindings() {}
 
     @SubscribeEvent
     public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
         event.register(PIPETTE_EXACT_INPUT);
+        event.register(SECONDARY_MODIFIER);
     }
 }

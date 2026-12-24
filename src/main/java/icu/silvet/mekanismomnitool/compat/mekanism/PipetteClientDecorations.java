@@ -94,7 +94,7 @@ public final class PipetteClientDecorations {
                 return false;
             }
             var container = IModuleHelper.INSTANCE.getModuleContainer(stack);
-            if (container == null || !container.has(OmniToolModules.PIPETTE_UNIT)) {
+            if (container == null || !container.hasEnabled(OmniToolModules.PIPETTE_UNIT)) {
                 return false;
             }
             PipetteTankData tank = stack.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
@@ -127,28 +127,27 @@ public final class PipetteClientDecorations {
         if (container == null) {
             return;
         }
-        if (container.has(OmniToolModules.PIPETTE_UNIT)) {
+        if (container.hasEnabled(OmniToolModules.PIPETTE_UNIT)) {
             PipetteTankData tank = stack.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
             if (!tank.isFluidEmpty()) {
                 FluidStack fluid = tank.toFluidStack();
                 if (!fluid.isEmpty()) {
-                    event.getToolTip().add(Component.literal("§7流体: §b")
-                            .append(fluid.getHoverName())
-                            .append(Component.literal(" §7(" + fluid.getAmount() + " / " + PipetteTankData.MAX_CAPACITY_MB + " mB)")));
+                    event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.pipette.fluid",
+                            fluid.getHoverName(), fluid.getAmount(), PipetteTankData.MAX_CAPACITY_MB));
                 }
             } else if (!tank.isChemicalEmpty()) {
                 Holder<Chemical> holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(tank.chemicalId().get()).orElse(null);
                 if (holder != null) {
                     ChemicalStack chem = new ChemicalStack(holder, tank.chemicalAmount());
-                    event.getToolTip().add(Component.literal("§7化学品: §e")
-                            .append(chem.getTextComponent())
-                            .append(Component.literal(" §7(" + chem.getAmount() + " / " + PipetteTankData.MAX_CAPACITY_MB + " mB)")));
+                    event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.pipette.chemical",
+                            chem.getTextComponent(), chem.getAmount(), PipetteTankData.MAX_CAPACITY_MB));
                 }
             } else {
-                event.getToolTip().add(Component.literal("§8移液枪储罐: 空 (0 / " + PipetteTankData.MAX_CAPACITY_MB + " mB)"));
+                event.getToolTip().add(Component.translatable("tooltip.mekanismomnitool.pipette.empty",
+                        PipetteTankData.MAX_CAPACITY_MB));
             }
         }
-        if (container.has(OmniToolModules.PARTICLE_LAUNCHER_UNIT)) {
+        if (container.hasEnabled(OmniToolModules.PARTICLE_LAUNCHER_UNIT)) {
             var pData = stack.getOrDefault(ModDataComponents.PARTICLE_LAUNCHER.get(),
                     icu.silvet.mekanismomnitool.core.unit.ParticleLauncherData.EMPTY);
             int units = ParticleAntimatterCompat.getInstalledUnits(stack);

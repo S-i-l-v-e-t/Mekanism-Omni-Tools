@@ -51,6 +51,13 @@ public interface IRadialModuleContainerItemMixin {
                 }
                 return;
             }
+            if (icu.silvet.mekanismomnitool.compat.mekanism.QuantumToggleRadialCompat.isQuantumRadialData(data)) {
+                M mode = icu.silvet.mekanismomnitool.compat.mekanism.QuantumToggleRadialCompat.getMode(stack, data);
+                if (mode != null) {
+                    cir.setReturnValue(mode);
+                }
+                return;
+            }
         }
         if (!MekanismRadialCompat.isOmniRadialData(data)) {
             return;

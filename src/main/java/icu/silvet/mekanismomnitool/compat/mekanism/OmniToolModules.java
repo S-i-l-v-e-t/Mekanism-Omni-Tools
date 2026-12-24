@@ -78,7 +78,7 @@ public final class OmniToolModules {
         ) {
             if (OmniToolStateHelper.getActiveMode(stack) == InteractionMode.PIPETTE) {
                 int step = OmniToolStateHelper.getState(stack).pipetteStepMb();
-                hudStringAdder.accept(Component.literal("§7移液枪 I/O: §b" + step + " mB"));
+                hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.pipette.io", step));
             }
         }
     }
@@ -149,7 +149,9 @@ public final class OmniToolModules {
                         icu.silvet.mekanismomnitool.core.unit.ModDataComponents.QUANTUM_EXTRACTION.get(),
                         icu.silvet.mekanismomnitool.core.unit.QuantumExtractionData.EMPTY
                 );
-                if (data.hasQioFrequency()) {
+                if (!data.enabled()) {
+                    hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.quantum.off"));
+                } else if (data.hasQioFrequency()) {
                     hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.quantum.qio", data.qioFreqName().get()));
                 } else if (data.hasSingularity()) {
                     hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.quantum.ae2", Long.toHexString(data.ae2SingularityId())));

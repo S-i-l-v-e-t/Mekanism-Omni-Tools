@@ -196,14 +196,14 @@ public final class MekanismRadialCompat {
                 case MEK_FARMING -> container != null && container.has(MekanismModules.FARMING_UNIT);
                 case MEK_SHEARING -> container != null && container.has(MekanismModules.SHEARING_UNIT);
                 case MEK_TELEPORTATION -> container != null && container.has(MekanismModules.TELEPORTATION_UNIT);
-                case CONFIG_CARD -> container != null && container.has(OmniToolModules.CONFIG_CARD_UNIT);
-                case PIPETTE -> container != null && container.has(OmniToolModules.PIPETTE_UNIT);
-                case QUANTUM_EXTRACTION -> container != null && container.has(OmniToolModules.QUANTUM_EXTRACTION_UNIT);
-                case PARTICLE_LAUNCHER -> container != null && container.has(OmniToolModules.PARTICLE_LAUNCHER_UNIT);
-                case PORTABLE_MIXER -> container != null && container.has(OmniToolModules.MIXER_UNIT);
-                case PORTABLE_FORGE_HAMMER -> container != null && container.has(OmniToolModules.FORGE_HAMMER_UNIT);
-                case PORTABLE_SEQUENCER -> container != null && container.has(OmniToolModules.PRECISION_ASSEMBLY_UNIT);
-                case PROJECTION_ASSIST -> container != null && container.has(OmniToolModules.PROJECTION_ASSIST_UNIT);
+                case CONFIG_CARD -> container != null && container.hasEnabled(OmniToolModules.CONFIG_CARD_UNIT);
+                case PIPETTE -> container != null && container.hasEnabled(OmniToolModules.PIPETTE_UNIT);
+                case QUANTUM_EXTRACTION -> container != null && container.hasEnabled(OmniToolModules.QUANTUM_EXTRACTION_UNIT);
+                case PARTICLE_LAUNCHER -> container != null && container.hasEnabled(OmniToolModules.PARTICLE_LAUNCHER_UNIT);
+                case PORTABLE_MIXER -> container != null && container.hasEnabled(OmniToolModules.MIXER_UNIT);
+                case PORTABLE_FORGE_HAMMER -> container != null && container.hasEnabled(OmniToolModules.FORGE_HAMMER_UNIT);
+                case PORTABLE_SEQUENCER -> container != null && container.hasEnabled(OmniToolModules.PRECISION_ASSEMBLY_UNIT);
+                case PROJECTION_ASSIST -> container != null && container.hasEnabled(OmniToolModules.PROJECTION_ASSIST_UNIT);
                 default -> OmniToolStateHelper.isInteractionUnitInstalled(stack, mode);
             };
             if (installed) {

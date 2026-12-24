@@ -48,7 +48,15 @@ public final class ClientInputHandler {
     }
 
     private static boolean isLeftAltDown(Minecraft mc) {
-        return InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_LEFT_ALT);
+        InputConstants.Key key = OmniKeyBindings.SECONDARY_MODIFIER.getKey();
+        if (key.equals(InputConstants.UNKNOWN)) {
+            return false;
+        }
+        long window = mc.getWindow().getWindow();
+        if (key.getType() == InputConstants.Type.MOUSE) {
+            return GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
+        }
+        return InputConstants.isKeyDown(window, key.getValue());
     }
 
     /**
@@ -89,6 +97,15 @@ public final class ClientInputHandler {
                 allowNextRadialScreen = true;
                 try {
                     icu.silvet.mekanismomnitool.compat.mekanism.FuelHeatRadialCompat.open(mc);
+                } finally {
+                    allowNextRadialScreen = false;
+                }
+                MekanismClientCompat.getRadialModeKey().consumeClick();
+                MekanismClientCompat.getRadialModeKey().setDown(false);
+            } else if (mode == InteractionMode.QUANTUM_EXTRACTION) {
+                allowNextRadialScreen = true;
+                try {
+                    icu.silvet.mekanismomnitool.compat.mekanism.QuantumToggleRadialCompat.open(mc);
                 } finally {
                     allowNextRadialScreen = false;
                 }
@@ -167,6 +184,14 @@ public final class ClientInputHandler {
                     allowNextRadialScreen = false;
                 }
                 event.setCanceled(true);
+            } else if (mode == InteractionMode.QUANTUM_EXTRACTION) {
+                allowNextRadialScreen = true;
+                try {
+                    icu.silvet.mekanismomnitool.compat.mekanism.QuantumToggleRadialCompat.open(mc);
+                } finally {
+                    allowNextRadialScreen = false;
+                }
+                event.setCanceled(true);
             }
         }
     }
@@ -189,7 +214,8 @@ public final class ClientInputHandler {
         if (mode != InteractionMode.PARTICLE_LAUNCHER
                 && mode != InteractionMode.WRENCH_CREATE
                 && mode != InteractionMode.PORTABLE_MIXER
-                && mode != InteractionMode.PORTABLE_FORGE_HAMMER) {
+                && mode != InteractionMode.PORTABLE_FORGE_HAMMER
+                && mode != InteractionMode.QUANTUM_EXTRACTION) {
             return;
         }
         if (icu.silvet.mekanismomnitool.compat.mekanism.ParticleSpeedRadialCompat.isRadialSelectorScreen(event.getNewScreen())) {
@@ -201,7 +227,9 @@ public final class ClientInputHandler {
                 event.setCanceled(true);
             } else if (mode == InteractionMode.WRENCH_CREATE && ModList.get().isLoaded("create")) {
                 event.setCanceled(true);
-            } else if (mode == InteractionMode.PORTABLE_MIXER || mode == InteractionMode.PORTABLE_FORGE_HAMMER) {
+            } else if (mode == InteractionMode.PORTABLE_MIXER
+                    || mode == InteractionMode.PORTABLE_FORGE_HAMMER
+                    || mode == InteractionMode.QUANTUM_EXTRACTION) {
                 event.setCanceled(true);
             }
         }

@@ -28,12 +28,12 @@ public final class ParticleAntimatterCompat {
             return false;
         }
         IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(stack);
-        return container != null && container.has(OmniToolModules.PARTICLE_LAUNCHER_UNIT);
+        return container != null && container.hasEnabled(OmniToolModules.PARTICLE_LAUNCHER_UNIT);
     }
 
     public static int getInstalledUnits(ItemStack stack) {
         IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(stack);
-        if (container == null) {
+        if (container == null || !container.hasEnabled(OmniToolModules.PARTICLE_LAUNCHER_UNIT)) {
             return 0;
         }
         return Math.min(5, container.installedCount(OmniToolModules.PARTICLE_LAUNCHER_UNIT));

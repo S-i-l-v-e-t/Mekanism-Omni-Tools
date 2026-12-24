@@ -310,14 +310,17 @@ public final class PortableProcessingCompat {
                         SequencedAssembly data = single.get(AllDataComponents.SEQUENCED_ASSEMBLY);
                         int step = data != null ? data.step() : 0;
                         ProcessingRecipe<?, ?> nextStep = sequence.get(step % sequence.size()).getRecipe();
-                        if (nextStep instanceof DeployerApplicationRecipe deploying) {
-                            Ingredient extra = deploying.getIngredients().size() > 1 ? deploying.getIngredients().get(1) : Ingredient.EMPTY;
-                            if (offhand.isEmpty() || !extra.test(offhand)) {
-                                return null;
-                            }
-                            if (!player.isCreative() && !deploying.shouldKeepHeldItem()) {
-                                offhand.shrink(1);
-                            }
+                        // Only handle DeployerApplicationRecipe steps in Precision Assembly Unit;
+                        // pressing steps belong to Forge Hammer, filling steps belong to Pipette!
+                        if (!(nextStep instanceof DeployerApplicationRecipe deploying)) {
+                            return null;
+                        }
+                        Ingredient extra = deploying.getIngredients().size() > 1 ? deploying.getIngredients().get(1) : Ingredient.EMPTY;
+                        if (offhand.isEmpty() || !extra.test(offhand)) {
+                            return null;
+                        }
+                        if (!player.isCreative() && !deploying.shouldKeepHeldItem()) {
+                            offhand.shrink(1);
                         }
                         ItemStack nextItem;
                         if ((step + 1) / sequence.size() >= seq.getLoops()) {
@@ -361,19 +364,18 @@ public final class PortableProcessingCompat {
                     SequencedAssembly data = inSlot.get(AllDataComponents.SEQUENCED_ASSEMBLY);
                     int step = data != null ? data.step() : 0;
                     ProcessingRecipe<?, ?> nextStep = sequence.get(step % sequence.size()).getRecipe();
-                    if (nextStep instanceof DeployerApplicationRecipe deploying) {
-                        Ingredient extra = deploying.getIngredients().size() > 1 ? deploying.getIngredients().get(1) : Ingredient.EMPTY;
-                        if (offhand.isEmpty() || !extra.test(offhand)) {
-                            continue;
-                        }
-                        if (level.isClientSide) {
-                            return InteractionResult.SUCCESS;
-                        }
-                        if (!player.isCreative() && !deploying.shouldKeepHeldItem()) {
-                            offhand.shrink(1);
-                        }
-                    } else if (level.isClientSide) {
+                    if (!(nextStep instanceof DeployerApplicationRecipe deploying)) {
+                        continue;
+                    }
+                    Ingredient extra = deploying.getIngredients().size() > 1 ? deploying.getIngredients().get(1) : Ingredient.EMPTY;
+                    if (offhand.isEmpty() || !extra.test(offhand)) {
+                        continue;
+                    }
+                    if (level.isClientSide) {
                         return InteractionResult.SUCCESS;
+                    }
+                    if (!player.isCreative() && !deploying.shouldKeepHeldItem()) {
+                        offhand.shrink(1);
                     }
                     ItemStack extracted = itemHandler.extractItem(slot, 1, false);
                     if (!extracted.isEmpty()) {
@@ -770,8 +772,14 @@ public final class PortableProcessingCompat {
                 continue;
             }
             SingleRecipeInput input = new SingleRecipeInput(inSlot);
-            var recipeOpt = level.getRecipeManager().getRecipeFor(AllRecipeTypes.PRESSING.getType(), input, level);
-            if (recipeOpt.isEmpty() || !(recipeOpt.get().value() instanceof PressingRecipe pressing)) {
+            PressingRecipe pressing = SequencedAssemblyRecipe
+                    .getRecipe(level, input, AllRecipeTypes.PRESSING.getType(), PressingRecipe.class)
+                    .map(RecipeHolder::value)
+                    .orElseGet(() -> level.getRecipeManager()
+                            .getRecipeFor(AllRecipeTypes.PRESSING.getType(), input, level)
+                            .map(h -> h.value() instanceof PressingRecipe pr ? pr : null)
+                            .orElse(null));
+            if (pressing == null) {
                 continue;
             }
             if (level.isClientSide) {
