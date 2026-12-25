@@ -83,6 +83,9 @@ public final class AE2Compat {
         if (!level.isClientSide && result.consumesAction()) {
             removeAe2Components(realHeld);
             copyAe2Components(virtualCard, realHeld);
+            if (player.isShiftKeyDown() || virtualCard.has(appeng.api.ids.AEComponents.EXPORTED_SETTINGS_SOURCE)) {
+                realHeld.set(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.LAST_CONFIG_SOURCE.get(), "ae2");
+            }
             // Directly install any remaining exported upgrade cards from linked AE2/QIO into the machine
             // (never touches player inventory -> zero ghost items, async crafting -> zero deadlock!)
             if (!player.isShiftKeyDown() && player instanceof net.minecraft.server.level.ServerPlayer sp) {
@@ -120,5 +123,20 @@ public final class AE2Compat {
 
     private static <T> void applyTyped(ItemStack target, TypedDataComponent<T> typed) {
         target.set(typed.type(), typed.value());
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public static net.minecraft.network.chat.Component getMemoryCardSourceTooltip(ItemStack stack) {
+        return stack.get(appeng.api.ids.AEComponents.EXPORTED_SETTINGS_SOURCE);
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public static net.minecraft.network.chat.Component getP2pFrequencyTooltip(ItemStack stack) {
+        Short freq = stack.get(appeng.api.ids.AEComponents.EXPORTED_P2P_FREQUENCY);
+        if (freq == null) {
+            return null;
+        }
+        return appeng.util.Platform.p2p().toColoredHexString(freq)
+                .withStyle(net.minecraft.ChatFormatting.BOLD);
     }
 }

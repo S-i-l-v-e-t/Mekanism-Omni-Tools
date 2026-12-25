@@ -83,11 +83,82 @@ public final class OmniToolModules {
         }
     }
 
-    // 1. Config / Memory Card Unit
-    public static final DeferredHolder<ModuleData<?>, ModuleData<MarkerModule>> CONFIG_CARD_UNIT =
-            registerModule("config_card_unit", () -> OmniToolModules.MODULE_CONFIG_CARD, 1);
+    /** Config / Memory Card module renders the most recently copied config & P2P channel on MekaSuit HUD. */
+    public static final class ConfigCardModule implements ICustomModule<ConfigCardModule> {
+        static final ConfigCardModule INSTANCE = new ConfigCardModule();
+
+        @Override
+        public void addHUDStrings(
+                IModule<ConfigCardModule> module,
+                IModuleContainer container,
+                ItemStack stack,
+                Player player,
+                Consumer<Component> hudStringAdder
+        ) {
+            if (OmniToolStateHelper.getActiveMode(stack) != InteractionMode.CONFIG_CARD) {
+                return;
+            }
+            String lastSource = stack.get(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.LAST_CONFIG_SOURCE.get());
+            Component copiedName = resolveLastCopiedConfigName(stack, lastSource);
+            if (copiedName != null) {
+                hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.copied", copiedName));
+            }
+            if (ModList.get().isLoaded("ae2")) {
+                Component p2p = icu.silvet.mekanismomnitool.compat.ae2.AE2Compat.getP2pFrequencyTooltip(stack);
+                if (p2p != null) {
+                    hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.p2p", p2p));
+                }
+            }
+        }
+
+        @org.jetbrains.annotations.Nullable
+        private static Component resolveLastCopiedConfigName(ItemStack stack, @org.jetbrains.annotations.Nullable String lastSource) {
+            if (lastSource != null) {
+                if (lastSource.equals("mekanism")) {
+                    return getMekConfigCardName(stack);
+                }
+                if (lastSource.equals("ae2") && ModList.get().isLoaded("ae2")) {
+                    return icu.silvet.mekanismomnitool.compat.ae2.AE2Compat.getMemoryCardSourceTooltip(stack);
+                }
+                if (lastSource.startsWith("create:")) {
+                    String descId = lastSource.substring("create:".length());
+                    if (!descId.isEmpty()) {
+                        return Component.translatable(descId);
+                    }
+                }
+            }
+            Component mek = getMekConfigCardName(stack);
+            if (mek != null) {
+                return mek;
+            }
+            if (ModList.get().isLoaded("ae2")) {
+                return icu.silvet.mekanismomnitool.compat.ae2.AE2Compat.getMemoryCardSourceTooltip(stack);
+            }
+            return null;
+        }
+
+        @org.jetbrains.annotations.Nullable
+        private static Component getMekConfigCardName(ItemStack stack) {
+            net.minecraft.nbt.CompoundTag tag = stack.get(mekanism.common.registries.MekanismDataComponents.CONFIGURATION_DATA.get());
+            if (tag != null && tag.contains(mekanism.api.SerializationConstants.DATA_NAME, net.minecraft.nbt.Tag.TAG_STRING)) {
+                return Component.translatable(tag.getString(mekanism.api.SerializationConstants.DATA_NAME));
+            }
+            return null;
+        }
+    }
+
+    // 1. Config / Memory Card Unit (renders last copied config & P2P channel on MekaSuit HUD)
+    public static final DeferredHolder<ModuleData<?>, ModuleData<ConfigCardModule>> CONFIG_CARD_UNIT =
+            MODULES.register("config_card_unit", () -> new ModuleData<>(
+                    ModuleDataBuilder.<ConfigCardModule>custom(m -> ConfigCardModule.INSTANCE, OmniToolModules.MODULE_CONFIG_CARD)
+                            .maxStackSize(1)
+                            .rendersHUD()
+            ));
     public static final DeferredItem<Item> MODULE_CONFIG_CARD =
-            registerModuleItem("module_config_card_unit", CONFIG_CARD_UNIT, Rarity.UNCOMMON);
+            ITEMS.register("module_config_card_unit", () -> IModuleHelper.INSTANCE.createModuleItem(
+                    () -> CONFIG_CARD_UNIT,
+                    new Item.Properties().rarity(Rarity.UNCOMMON)
+            ));
 
     // 2. Pipette Unit (renders I/O in Mekanism's native bottom-left HUD)
     public static final DeferredHolder<ModuleData<?>, ModuleData<PipetteModule>> PIPETTE_UNIT =
@@ -151,6 +222,14 @@ public final class OmniToolModules {
                 );
                 if (!data.enabled()) {
                     hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.quantum.off"));
+                } else if (data.inventoryFirst()) {
+                    if (data.hasQioFrequency()) {
+                        hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.quantum.inventory_qio", data.qioFreqName().get()));
+                    } else if (data.hasSingularity()) {
+                        hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.quantum.inventory_ae2", Long.toHexString(data.ae2SingularityId())));
+                    } else {
+                        hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.quantum.inventory_none"));
+                    }
                 } else if (data.hasQioFrequency()) {
                     hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.quantum.qio", data.qioFreqName().get()));
                 } else if (data.hasSingularity()) {

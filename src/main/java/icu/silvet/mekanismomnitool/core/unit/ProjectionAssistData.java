@@ -19,6 +19,7 @@ import java.util.Optional;
  * - deployed: whether the anchor is locked in world (unlocked only via empty offhand LAlt + Right Click)
  * - rotation: 0..3 (Y-axis Rotation ordinal only; X/Z rotation intentionally omitted)
  * - mirror: 0..2 (Mirror ordinal: NONE, LEFT_RIGHT, FRONT_BACK)
+ * - sliceLayer: 0 = unsliced (all layers), 1..totalLayers = show bottom sliceLayer layers only
  */
 public record ProjectionAssistData(
         int sourceKind,
@@ -27,14 +28,15 @@ public record ProjectionAssistData(
         boolean deployed,
         Optional<BlockPos> anchor,
         int rotation,
-        int mirror
+        int mirror,
+        int sliceLayer
 ) {
     public static final int SOURCE_NONE = 0;
     public static final int SOURCE_CREATE_SCHEMATIC = 1;
     public static final int SOURCE_IP_PROJECTOR = 2;
 
     public static final ProjectionAssistData EMPTY = new ProjectionAssistData(
-            SOURCE_NONE, "", "", false, Optional.empty(), 0, 0
+            SOURCE_NONE, "", "", false, Optional.empty(), 0, 0, 0
     );
 
     public static final Codec<ProjectionAssistData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -44,7 +46,8 @@ public record ProjectionAssistData(
             Codec.BOOL.optionalFieldOf("deployed", false).forGetter(ProjectionAssistData::deployed),
             BlockPos.CODEC.optionalFieldOf("anchor").forGetter(ProjectionAssistData::anchor),
             Codec.INT.optionalFieldOf("rotation", 0).forGetter(ProjectionAssistData::rotation),
-            Codec.INT.optionalFieldOf("mirror", 0).forGetter(ProjectionAssistData::mirror)
+            Codec.INT.optionalFieldOf("mirror", 0).forGetter(ProjectionAssistData::mirror),
+            Codec.INT.optionalFieldOf("slice_layer", 0).forGetter(ProjectionAssistData::sliceLayer)
     ).apply(instance, ProjectionAssistData::new));
 
     public static final StreamCodec<ByteBuf, ProjectionAssistData> STREAM_CODEC = StreamCodec.of(
@@ -56,6 +59,7 @@ public record ProjectionAssistData(
                 ByteBufCodecs.optional(BlockPos.STREAM_CODEC).encode(buf, val.anchor);
                 ByteBufCodecs.VAR_INT.encode(buf, val.rotation);
                 ByteBufCodecs.VAR_INT.encode(buf, val.mirror);
+                ByteBufCodecs.VAR_INT.encode(buf, val.sliceLayer);
             },
             buf -> new ProjectionAssistData(
                     ByteBufCodecs.VAR_INT.decode(buf),
@@ -63,6 +67,7 @@ public record ProjectionAssistData(
                     ByteBufCodecs.STRING_UTF8.decode(buf),
                     ByteBufCodecs.BOOL.decode(buf),
                     ByteBufCodecs.optional(BlockPos.STREAM_CODEC).decode(buf),
+                    ByteBufCodecs.VAR_INT.decode(buf),
                     ByteBufCodecs.VAR_INT.decode(buf),
                     ByteBufCodecs.VAR_INT.decode(buf)
             )
@@ -83,24 +88,28 @@ public record ProjectionAssistData(
     }
 
     public ProjectionAssistData withCreateBinding(String owner, String file) {
-        return new ProjectionAssistData(SOURCE_CREATE_SCHEMATIC, owner == null ? "" : owner, file == null ? "" : file, false, Optional.empty(), 0, 0);
+        return new ProjectionAssistData(SOURCE_CREATE_SCHEMATIC, owner == null ? "" : owner, file == null ? "" : file, false, Optional.empty(), 0, 0, 0);
     }
 
     public ProjectionAssistData withIpBinding(String multiblockId, int rot, int mir) {
-        return new ProjectionAssistData(SOURCE_IP_PROJECTOR, "", multiblockId == null ? "" : multiblockId, false, Optional.empty(), rot, mir);
+        return new ProjectionAssistData(SOURCE_IP_PROJECTOR, "", multiblockId == null ? "" : multiblockId, false, Optional.empty(), rot, mir, 0);
     }
 
     public ProjectionAssistData withDeployed(BlockPos anchorPos) {
-        return new ProjectionAssistData(sourceKind, boundOwner, boundFile, true, Optional.of(anchorPos.immutable()), rotation, mirror);
+        return new ProjectionAssistData(sourceKind, boundOwner, boundFile, true, Optional.of(anchorPos.immutable()), rotation, mirror, sliceLayer);
     }
 
     public ProjectionAssistData withRotationDelta(int delta) {
         int next = Math.floorMod(rotation + delta, Rotation.values().length);
-        return new ProjectionAssistData(sourceKind, boundOwner, boundFile, deployed, anchor, next, mirror);
+        return new ProjectionAssistData(sourceKind, boundOwner, boundFile, deployed, anchor, next, mirror, sliceLayer);
     }
 
     public ProjectionAssistData withMirrorDelta(int delta) {
         int next = Math.floorMod(mirror + delta, Mirror.values().length);
-        return new ProjectionAssistData(sourceKind, boundOwner, boundFile, deployed, anchor, rotation, next);
+        return new ProjectionAssistData(sourceKind, boundOwner, boundFile, deployed, anchor, rotation, next, sliceLayer);
+    }
+
+    public ProjectionAssistData withSliceLayer(int nextSlice) {
+        return new ProjectionAssistData(sourceKind, boundOwner, boundFile, deployed, anchor, rotation, mirror, nextSlice);
     }
 }

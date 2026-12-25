@@ -529,6 +529,110 @@ public final class PipetteCompat {
         }
     }
 
+    /**
+     * Tries to consume `amountMb` of the given fluid for Projection Assist Easy Place:
+     * 1. If the tool's Pipette Unit is enabled and its tank holds enough of this fluid, drain it.
+     * 2. Otherwise returns false so caller can try AE2 fluid / AE2 chemical fallback.
+     */
+    public static boolean tryConsumeFluidFromPipette(ItemStack tool, net.minecraft.world.level.material.Fluid fluid, int amountMb) {
+        IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(tool);
+        if (container == null || !container.hasEnabled(OmniToolModules.PIPETTE_UNIT)) {
+            return false;
+        }
+        PipetteTankData tankData = tool.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
+        if (tankData.isFluidEmpty() || tankData.fluidAmount() < amountMb) {
+            return false;
+        }
+        FluidStack current = tankData.toFluidStack();
+        if (current.isEmpty() || current.getFluid() != fluid) {
+            return false;
+        }
+        int remaining = current.getAmount() - amountMb;
+        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(current, remaining));
+        return true;
+    }
+
+    /**
+     * Tries to consume the matching Mekanism chemical stored inside the tool's own Pipette tank
+     * and convert it into `amountMb` of the target fluid (checking radiation shielding & energy).
+     */
+    public static boolean tryConsumeChemicalFromPipetteAsFluid(
+            net.minecraft.server.level.ServerPlayer player,
+            ItemStack tool,
+            net.minecraft.world.level.material.Fluid fluid,
+            int amountMb
+    ) {
+        IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(tool);
+        if (container == null || !container.hasEnabled(OmniToolModules.PIPETTE_UNIT)) {
+            return false;
+        }
+        PipetteTankData tankData = tool.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
+        if (tankData.isChemicalEmpty()) {
+            return false;
+        }
+        ChemicalStack neededChem = RotaryConvertHelper.findChemicalForFluid(player.level(), new FluidStack(fluid, amountMb));
+        if (neededChem.isEmpty()) {
+            return false;
+        }
+        Holder<Chemical> heldHolder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(tankData.chemicalId().get()).orElse(null);
+        if (heldHolder == null || !heldHolder.value().equals(neededChem.getChemical())) {
+            return false;
+        }
+        if (tankData.chemicalAmount() < neededChem.getAmount()) {
+            return false;
+        }
+        if (neededChem.getChemical().has(ChemicalAttributes.Radiation.class) && !hasRadiationShielding(player, tool)) {
+            return false;
+        }
+        if (!RotaryConvertHelper.tryConsumeEnergy(tool, neededChem.getAmount(), false)) {
+            return false;
+        }
+        RotaryConvertHelper.tryConsumeEnergy(tool, neededChem.getAmount(), true);
+        long remaining = tankData.chemicalAmount() - neededChem.getAmount();
+        ResourceLocation nextId = remaining > 0L ? tankData.chemicalId().orElse(null) : null;
+        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withChemical(nextId, remaining));
+        return true;
+    }
+
+    /**
+     * If Pipette Unit is enabled and a matching Mekanism chemical exists in the linked AE2 network,
+     * extracts and converts it using RotaryConvertHelper (checking radiation shielding & energy).
+     */
+    public static boolean tryConsumeChemicalFromAe2AsFluid(
+            net.minecraft.server.level.ServerPlayer player,
+            ItemStack tool,
+            icu.silvet.mekanismomnitool.core.unit.QuantumExtractionData qData,
+            net.minecraft.world.level.material.Fluid fluid,
+            int amountMb
+    ) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("ae2") || !qData.enabled() || !qData.hasSingularity()) {
+            return false;
+        }
+        IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(tool);
+        if (container == null || !container.hasEnabled(OmniToolModules.PIPETTE_UNIT)) {
+            return false;
+        }
+        ChemicalStack chem = RotaryConvertHelper.findChemicalForFluid(player.level(), new FluidStack(fluid, amountMb));
+        if (chem.isEmpty()) {
+            return false;
+        }
+        if (chem.getChemical().has(ChemicalAttributes.Radiation.class) && !hasRadiationShielding(player, tool)) {
+            return false;
+        }
+        if (!RotaryConvertHelper.tryConsumeEnergy(tool, chem.getAmount(), false)) {
+            return false;
+        }
+        ResourceLocation chemId = MekanismAPI.CHEMICAL_REGISTRY.getKey(chem.getChemical());
+        if (chemId == null) {
+            return false;
+        }
+        if (!icu.silvet.mekanismomnitool.compat.ae2.AE2QuantumCompat.extractChemicalFromAe2(player, qData, chemId, chem.getAmount())) {
+            return false;
+        }
+        RotaryConvertHelper.tryConsumeEnergy(tool, chem.getAmount(), true);
+        return true;
+    }
+
     private static boolean hasRadiationShielding(Player player, ItemStack tool) {
         IModuleContainer toolContainer = IModuleHelper.INSTANCE.getModuleContainer(tool);
         if (toolContainer != null && toolContainer.has(MekanismModules.RADIATION_SHIELDING_UNIT)) {

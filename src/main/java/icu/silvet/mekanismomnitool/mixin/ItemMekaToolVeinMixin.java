@@ -2,6 +2,7 @@ package icu.silvet.mekanismomnitool.mixin;
 
 import icu.silvet.mekanismomnitool.core.mode.OmniToolStateHelper;
 import icu.silvet.mekanismomnitool.core.mode.VeinMode;
+import it.unimi.dsi.fastutil.objects.Object2IntArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMaps;
 import it.unimi.dsi.fastutil.objects.Reference2BooleanMap;
@@ -20,7 +21,7 @@ import java.util.Map;
 
 /**
  * Enforces VeinMode.OFF during block breaking WITHOUT disabling Mekanism's Vein Mining Unit itself,
- * so the Vein Mining radial menu stays accessible.
+ * while preserving the initial blocks selected by the Blasting Unit (matches vanilla ItemMekaTool#getVeinedBlocks).
  */
 @Mixin(value = ItemMekaTool.class, remap = false)
 public abstract class ItemMekaToolVeinMixin {
@@ -33,7 +34,15 @@ public abstract class ItemMekaToolVeinMixin {
             CallbackInfoReturnable<Object2IntMap<BlockPos>> cir
     ) {
         if (OmniToolStateHelper.getState(stack).getVeinMode() == VeinMode.OFF) {
-            cir.setReturnValue(Object2IntMaps.emptyMap());
+            if (initial.isEmpty()) {
+                cir.setReturnValue(Object2IntMaps.emptyMap());
+            } else {
+                Object2IntMap<BlockPos> result = new Object2IntArrayMap<>(initial.size());
+                for (BlockPos p : initial.keySet()) {
+                    result.put(p, 0);
+                }
+                cir.setReturnValue(result);
+            }
         }
     }
 }

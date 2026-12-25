@@ -112,6 +112,7 @@
   "message.mekanismomnitool.projection.bound": "§b已绑定投影: §f%s",
   "message.mekanismomnitool.projection.reset": "§e已重置投影状态与锁定位置",
   "message.mekanismomnitool.projection.deployed": "§a已锁定部署投影于 §f(%s, %s, %s)",
+  "message.mekanismomnitool.projection.slice": "§b投影切片: §f%s / %s",
   "message.mekanismomnitool.projection.missing_item": "§c缺少方块材料: §f%s",
   "message.mekanismomnitool.projection.synced": "§b已从服务器拉取蓝图: §f%s §7(%s 格)",
   "message.mekanismomnitool.projection.sync_failed": "§c服务器未找到蓝图: §f%s",
@@ -145,6 +146,14 @@
   "message.mekanismomnitool.pipette.push_fluid_converted": "§6-%s mB §r%s §8(气液转换) §7(%s mB)",
   "message.mekanismomnitool.pipette.push_chemical_converted": "§6-%s mB §r%s §8(气液转换) §7(%s mB)",
   "radial.mekanismomnitool.quantum_off": "量子拉取：关闭",
-  "radial.mekanismomnitool.quantum_on": "量子拉取：开启",
-  "hud.mekanismomnitool.quantum.off": "§7量子存储: §8已关闭"
+  "radial.mekanismomnitool.quantum_storage_network": "量子拉取：存储网络",
+  "radial.mekanismomnitool.quantum_inventory": "量子拉取：物品栏",
+  "hud.mekanismomnitool.quantum.off": "§7量子存储: §8已关闭",
+  "hud.mekanismomnitool.quantum.inventory_qio": "§7量子存储: §b物品栏 §7/ §aQIO %s",
+  "hud.mekanismomnitool.quantum.inventory_ae2": "§7量子存储: §b物品栏 §7/ §dAE2 #%s",
+  "hud.mekanismomnitool.quantum.inventory_none": "§7量子存储: §b物品栏 §7/ §8未绑定",
+  "tooltip.mekanismomnitool.config_card.copied": "§7已复制配置: §f%s",
+  "tooltip.mekanismomnitool.config_card.p2p": "§7P2P 频道: %s",
+  "hud.mekanismomnitool.mode.interaction": "§7交互模式: §f%s",
+  "hud.mekanismomnitool.mode.wrench": "§7扳手模式: §f%s"
 }

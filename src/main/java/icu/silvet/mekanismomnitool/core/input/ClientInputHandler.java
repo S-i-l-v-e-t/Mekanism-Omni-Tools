@@ -258,12 +258,13 @@ public final class ClientInputHandler {
         int dir = deltaY > 0 ? 1 : -1;
         boolean shift = Screen.hasShiftDown();
         boolean ctrl = Screen.hasControlDown();
-        if (!shift && !ctrl) {
+        boolean alt = isLeftAltDown(mc);
+        if (!shift && !ctrl && !alt) {
             return;
         }
 
         InteractionMode mode = OmniToolStateHelper.getActiveMode(held);
-        if (mode == InteractionMode.PIPETTE) {
+        if (mode == InteractionMode.PIPETTE && (shift || ctrl)) {
             int step;
             if (shift && ctrl) {
                 step = 1000 * dir;
@@ -278,7 +279,10 @@ public final class ClientInputHandler {
             if (!icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.isVisionActive(mc.player)) {
                 return;
             }
-            if (shift && !ctrl) {
+            if (alt && !shift && !ctrl) {
+                PacketDistributor.sendToServer(new ModNetwork.AdjustProjectionPayload(ModNetwork.AdjustProjectionPayload.ACTION_SLICE, dir));
+                event.setCanceled(true);
+            } else if (shift && !ctrl) {
                 PacketDistributor.sendToServer(new ModNetwork.AdjustProjectionPayload(ModNetwork.AdjustProjectionPayload.ACTION_ROT_Y, dir));
                 event.setCanceled(true);
             } else if (ctrl && !shift) {

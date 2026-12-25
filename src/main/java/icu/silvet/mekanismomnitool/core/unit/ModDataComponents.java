@@ -62,5 +62,14 @@ public final class ModDataComponents {
                             .networkSynchronized(ProjectionAssistData.STREAM_CODEC)
             );
 
+    /** Stores which mod's config was most recently copied in CONFIG_CARD mode ("mekanism", "ae2", or "create:<descId>"). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> LAST_CONFIG_SOURCE =
+            DATA_COMPONENTS.registerComponentType(
+                    "last_config_source",
+                    builder -> builder
+                            .persistent(com.mojang.serialization.Codec.STRING)
+                            .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8)
+            );
+
     private ModDataComponents() {}
 }

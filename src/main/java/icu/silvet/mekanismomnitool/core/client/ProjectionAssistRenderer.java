@@ -14,8 +14,12 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -24,12 +28,15 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import org.joml.Matrix4f;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -100,15 +107,14 @@ public final class ProjectionAssistRenderer {
         if (player == null || level == null) {
             return;
         }
-        ItemStack held = player.getMainHandItem();
-        if (!OmniToolStateHelper.isMekaTool(held)
-                || OmniToolStateHelper.getActiveMode(held) != InteractionMode.PROJECTION_ASSIST) {
+        ItemStack tool = findProjectionToolInHotbar(player);
+        if (tool.isEmpty()) {
             return;
         }
         if (!ProjectionAssistHelper.isVisionActive(player)) {
             return;
         }
-        ProjectionAssistData data = held.getOrDefault(ModDataComponents.PROJECTION_ASSIST.get(), ProjectionAssistData.EMPTY);
+        ProjectionAssistData data = tool.getOrDefault(ModDataComponents.PROJECTION_ASSIST.get(), ProjectionAssistData.EMPTY);
         if (!data.deployed() || data.anchor().isEmpty()) {
             return;
         }
@@ -135,21 +141,32 @@ public final class ProjectionAssistRenderer {
         Vec3 cam = event.getCamera().getPosition();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         BlockRenderDispatcher dispatcher = mc.getBlockRenderer();
-        VertexConsumer lineBuffer = buffers.getBuffer(RenderType.lines());
 
         poseStack.pushPose();
         poseStack.translate(-cam.x, -cam.y, -cam.z);
+
+        int[] yRange = ProjectionAssistHelper.computeYRange(cachedBlocks);
+        if (yRange == null) {
+            return;
+        }
 
         int rendered = 0;
         for (Map.Entry<BlockPos, BlockState> entry : cachedBlocks.entrySet()) {
             if (rendered >= 1500) {
                 break;
             }
+            if (!ProjectionAssistHelper.isWithinSlice(data, entry.getKey(), yRange[0], yRange[2])) {
+                continue;
+            }
             BlockPos worldPos = anchor.offset(entry.getKey());
             if (worldPos.distSqr(player.blockPosition()) > 64 * 64) {
                 continue;
             }
             BlockState desired = entry.getValue();
+            FluidState desiredFluid = desired.getFluidState();
+            if (!desiredFluid.isEmpty() && !desiredFluid.isSource()) {
+                continue;
+            }
             BlockState existing = level.getBlockState(worldPos);
             if (existing.equals(desired)) {
                 continue;
@@ -159,7 +176,12 @@ public final class ProjectionAssistRenderer {
             poseStack.translate(0.05, 0.05, 0.05);
             poseStack.scale(0.9F, 0.9F, 0.9F);
             try {
-                dispatcher.renderSingleBlock(desired, poseStack, buffers, 0x00F000F0, OverlayTexture.NO_OVERLAY);
+                FluidState fluidState = desired.getFluidState();
+                if (!fluidState.isEmpty() && desired.getBlock().asItem() == net.minecraft.world.item.Items.AIR) {
+                    renderFluidGhost(mc, poseStack, buffers, level, worldPos, fluidState);
+                } else {
+                    dispatcher.renderSingleBlock(desired, poseStack, buffers, 0x00F000F0, OverlayTexture.NO_OVERLAY);
+                }
             } catch (Throwable ignored) {
                 // Ignore blocks whose custom renderers fail inside ghost pass
             }
@@ -169,6 +191,7 @@ public final class ProjectionAssistRenderer {
 
         BlockPos hovered = ProjectionAssistHelper.findHoveredProjectedPos(level, player, data, cachedBlocks);
         if (hovered != null) {
+            VertexConsumer lineBuffer = buffers.getBuffer(RenderType.lines());
             LevelRenderer.renderLineBox(
                     poseStack, lineBuffer,
                     new AABB(hovered).inflate(0.005),
@@ -178,5 +201,93 @@ public final class ProjectionAssistRenderer {
 
         poseStack.popPose();
         buffers.endBatch();
+    }
+
+    private static ItemStack findProjectionToolInHotbar(Player player) {
+        ItemStack main = player.getMainHandItem();
+        if (isActiveProjectionTool(main)) {
+            return main;
+        }
+        ItemStack off = player.getOffhandItem();
+        if (isActiveProjectionTool(off)) {
+            return off;
+        }
+        Inventory inv = player.getInventory();
+        for (int i = 0; i < 9; i++) {
+            ItemStack st = inv.getItem(i);
+            if (isActiveProjectionTool(st)) {
+                return st;
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private static boolean isActiveProjectionTool(ItemStack stack) {
+        return OmniToolStateHelper.isMekaTool(stack)
+                && OmniToolStateHelper.getActiveMode(stack) == InteractionMode.PROJECTION_ASSIST;
+    }
+
+    private static void renderFluidGhost(
+            Minecraft mc,
+            PoseStack poseStack,
+            MultiBufferSource.BufferSource buffers,
+            Level level,
+            BlockPos worldPos,
+            FluidState fluidState
+    ) {
+        IClientFluidTypeExtensions ext = IClientFluidTypeExtensions.of(fluidState.getType());
+        ResourceLocation texId = ext.getStillTexture(fluidState, level, worldPos);
+        if (texId == null) {
+            return;
+        }
+        TextureAtlasSprite sprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(texId);
+        int tint = ext.getTintColor(fluidState, level, worldPos);
+        int a = (tint >>> 24) & 0xFF;
+        if (a == 0) {
+            a = 200;
+        }
+        int r = (tint >>> 16) & 0xFF;
+        int g = (tint >>> 8) & 0xFF;
+        int b = tint & 0xFF;
+        float u0 = sprite.getU0();
+        float u1 = sprite.getU1();
+        float v0 = sprite.getV0();
+        float v1 = sprite.getV1();
+        int light = 0x00F000F0;
+        int overlay = OverlayTexture.NO_OVERLAY;
+        VertexConsumer vc = buffers.getBuffer(RenderType.translucent());
+        Matrix4f m = poseStack.last().pose();
+        float x0 = 0.0F, y0 = 0.0F, z0 = 0.0F;
+        float x1 = 1.0F, y1 = 1.0F, z1 = 1.0F;
+        // Top (+Y)
+        vc.addVertex(m, x0, y1, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x0, y1, z1).setColor(r, g, b, a).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x1, y1, z0).setColor(r, g, b, a).setUv(u1, v0).setOverlay(overlay).setLight(light).setNormal(0, 1, 0);
+        // Bottom (-Y)
+        vc.addVertex(m, x0, y0, z1).setColor(r, g, b, a).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(0, -1, 0);
+        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(0, -1, 0);
+        vc.addVertex(m, x1, y0, z0).setColor(r, g, b, a).setUv(u1, v0).setOverlay(overlay).setLight(light).setNormal(0, -1, 0);
+        vc.addVertex(m, x1, y0, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(overlay).setLight(light).setNormal(0, -1, 0);
+        // North (-Z)
+        vc.addVertex(m, x1, y1, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(0, 0, -1);
+        vc.addVertex(m, x1, y0, z0).setColor(r, g, b, a).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(0, 0, -1);
+        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(u1, v1).setOverlay(overlay).setLight(light).setNormal(0, 0, -1);
+        vc.addVertex(m, x0, y1, z0).setColor(r, g, b, a).setUv(u1, v0).setOverlay(overlay).setLight(light).setNormal(0, 0, -1);
+        // South (+Z)
+        vc.addVertex(m, x0, y1, z1).setColor(r, g, b, a).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(0, 0, 1);
+        vc.addVertex(m, x0, y0, z1).setColor(r, g, b, a).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(0, 0, 1);
+        vc.addVertex(m, x1, y0, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(overlay).setLight(light).setNormal(0, 0, 1);
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v0).setOverlay(overlay).setLight(light).setNormal(0, 0, 1);
+        // West (-X)
+        vc.addVertex(m, x0, y1, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(-1, 0, 0);
+        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(-1, 0, 0);
+        vc.addVertex(m, x0, y0, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(overlay).setLight(light).setNormal(-1, 0, 0);
+        vc.addVertex(m, x0, y1, z1).setColor(r, g, b, a).setUv(u1, v0).setOverlay(overlay).setLight(light).setNormal(-1, 0, 0);
+        // East (+X)
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u0, v0).setOverlay(overlay).setLight(light).setNormal(1, 0, 0);
+        vc.addVertex(m, x1, y0, z1).setColor(r, g, b, a).setUv(u0, v1).setOverlay(overlay).setLight(light).setNormal(1, 0, 0);
+        vc.addVertex(m, x1, y0, z0).setColor(r, g, b, a).setUv(u1, v1).setOverlay(overlay).setLight(light).setNormal(1, 0, 0);
+        vc.addVertex(m, x1, y1, z0).setColor(r, g, b, a).setUv(u1, v0).setOverlay(overlay).setLight(light).setNormal(1, 0, 0);
     }
 }

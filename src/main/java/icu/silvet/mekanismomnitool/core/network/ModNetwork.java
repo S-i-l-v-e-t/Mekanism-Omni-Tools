@@ -175,6 +175,7 @@ public final class ModNetwork {
         public static final byte ACTION_MIRROR = 1;
         public static final byte ACTION_ROT_XZ = 2;
         public static final byte ACTION_RESET_POS = 3;
+        public static final byte ACTION_SLICE = 4;
 
         public static final Type<AdjustProjectionPayload> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(MekanismOmniTool.MOD_ID, "adjust_projection"));
@@ -208,6 +209,7 @@ public final class ModNetwork {
                     case ACTION_ROT_Y -> stack.set(type, data.withRotationDelta(payload.delta));
                     case ACTION_MIRROR -> stack.set(type, data.withMirrorDelta(payload.delta == 0 ? 1 : payload.delta));
                     case ACTION_RESET_POS -> icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.handleBindOrReset(player, stack);
+                    case ACTION_SLICE -> icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.handleAdjustSlice(player, stack, payload.delta);
                     default -> {}
                 }
             });
@@ -555,12 +557,12 @@ public final class ModNetwork {
         }
     }
 
-    public record SetQuantumEnabledPayload(boolean enabled) implements CustomPacketPayload {
+    public record SetQuantumEnabledPayload(int mode) implements CustomPacketPayload {
         public static final Type<SetQuantumEnabledPayload> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(MekanismOmniTool.MOD_ID, "set_quantum_enabled"));
 
         public static final StreamCodec<ByteBuf, SetQuantumEnabledPayload> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.BOOL, SetQuantumEnabledPayload::enabled,
+                ByteBufCodecs.VAR_INT, SetQuantumEnabledPayload::mode,
                 SetQuantumEnabledPayload::new
         );
 
@@ -580,12 +582,14 @@ public final class ModNetwork {
                 }
                 var type = icu.silvet.mekanismomnitool.core.unit.ModDataComponents.QUANTUM_EXTRACTION.get();
                 var data = stack.getOrDefault(type, icu.silvet.mekanismomnitool.core.unit.QuantumExtractionData.EMPTY);
-                stack.set(type, data.withEnabled(payload.enabled));
-                player.displayClientMessage(
-                        net.minecraft.network.chat.Component.translatable(
-                                payload.enabled ? "radial.mekanismomnitool.quantum_on" : "radial.mekanismomnitool.quantum_off"),
-                        true
-                );
+                var next = data.withMode(payload.mode);
+                stack.set(type, next);
+                String key = switch (next.mode()) {
+                    case icu.silvet.mekanismomnitool.core.unit.QuantumExtractionData.MODE_INVENTORY -> "radial.mekanismomnitool.quantum_inventory";
+                    case icu.silvet.mekanismomnitool.core.unit.QuantumExtractionData.MODE_STORAGE_NETWORK -> "radial.mekanismomnitool.quantum_storage_network";
+                    default -> "radial.mekanismomnitool.quantum_off";
+                };
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(key), true);
             });
         }
     }

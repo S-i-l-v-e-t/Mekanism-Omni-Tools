@@ -35,7 +35,23 @@ public final class CreateProjectionCompat {
             return null;
         }
         String owner = stack.get(AllDataComponents.SCHEMATIC_OWNER);
-        return current.withCreateBinding(owner == null ? "" : owner, file);
+        ProjectionAssistData bound = current.withCreateBinding(owner == null ? "" : owner, file);
+        Boolean deployed = stack.get(AllDataComponents.SCHEMATIC_DEPLOYED);
+        BlockPos anchor = stack.get(AllDataComponents.SCHEMATIC_ANCHOR);
+        if (Boolean.TRUE.equals(deployed) && anchor != null) {
+            Rotation rot = stack.get(AllDataComponents.SCHEMATIC_ROTATION);
+            Mirror mir = stack.get(AllDataComponents.SCHEMATIC_MIRROR);
+            int rotOrd = rot != null ? rot.ordinal() : 0;
+            int mirOrd = mir != null ? mir.ordinal() : 0;
+            bound = new ProjectionAssistData(
+                    bound.sourceKind(), bound.boundOwner(), bound.boundFile(),
+                    true, java.util.Optional.of(anchor), rotOrd, mirOrd, 0
+            );
+            // Cancel original schematic placement in the world
+            stack.set(AllDataComponents.SCHEMATIC_DEPLOYED, false);
+            stack.remove(AllDataComponents.SCHEMATIC_ANCHOR);
+        }
+        return bound;
     }
 
     @SuppressWarnings("unchecked")

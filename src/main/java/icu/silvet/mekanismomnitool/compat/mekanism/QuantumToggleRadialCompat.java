@@ -29,11 +29,13 @@ public final class QuantumToggleRadialCompat {
             ResourceLocation.fromNamespaceAndPath(MekanismOmniTool.MOD_ID, "quantum_toggle_wheel");
 
     private static final ResourceLocation ICON_OFF = ModuleExcavationEscalationUnit.ExcavationMode.OFF.icon();
-    private static final ResourceLocation ICON_ON = ModuleExcavationEscalationUnit.ExcavationMode.NORMAL.icon();
+    private static final ResourceLocation ICON_NETWORK = ModuleExcavationEscalationUnit.ExcavationMode.NORMAL.icon();
+    private static final ResourceLocation ICON_INVENTORY = ModuleExcavationEscalationUnit.ExcavationMode.FAST.icon();
 
     private static final List<ToggleMode> MODES = List.of(
-            new ToggleMode(false, "radial.mekanismomnitool.quantum_off", ICON_OFF, EnumColor.GRAY),
-            new ToggleMode(true, "radial.mekanismomnitool.quantum_on", ICON_ON, EnumColor.BRIGHT_GREEN)
+            new ToggleMode(QuantumExtractionData.MODE_OFF, "radial.mekanismomnitool.quantum_off", ICON_OFF, EnumColor.GRAY),
+            new ToggleMode(QuantumExtractionData.MODE_STORAGE_NETWORK, "radial.mekanismomnitool.quantum_storage_network", ICON_NETWORK, EnumColor.BRIGHT_GREEN),
+            new ToggleMode(QuantumExtractionData.MODE_INVENTORY, "radial.mekanismomnitool.quantum_inventory", ICON_INVENTORY, EnumColor.AQUA)
     );
 
     private static final RadialData<ToggleMode> RADIAL_DATA = new ToggleRadialData(MODES);
@@ -55,14 +57,14 @@ public final class QuantumToggleRadialCompat {
     public static <M extends IRadialMode> M getMode(ItemStack stack, RadialData<M> data) {
         QuantumExtractionData d = stack.getOrDefault(ModDataComponents.QUANTUM_EXTRACTION.get(), QuantumExtractionData.EMPTY);
         for (M m : data.getModes()) {
-            if (m instanceof ToggleMode tm && tm.enabled == d.enabled()) {
+            if (m instanceof ToggleMode tm && tm.mode == d.mode()) {
                 return m;
             }
         }
         return data.getModes().isEmpty() ? null : data.getModes().get(0);
     }
 
-    public record ToggleMode(boolean enabled, String langKey, ResourceLocation icon, EnumColor color) implements IRadialMode {
+    public record ToggleMode(int mode, String langKey, ResourceLocation icon, EnumColor color) implements IRadialMode {
         @NotNull
         @Override
         public Component sliceName() {

@@ -1,16 +1,23 @@
 package icu.silvet.mekanismomnitool.compat.create;
 
+import com.simibubi.create.AllDataComponents;
+import com.simibubi.create.content.equipment.clipboard.ClipboardCloneable;
+import com.simibubi.create.content.equipment.clipboard.ClipboardContent;
+import com.simibubi.create.content.equipment.clipboard.ClipboardOverrides.ClipboardType;
 import com.simibubi.create.content.fluids.spout.FillingBySpout;
 import com.simibubi.create.content.kinetics.belt.behaviour.TransportedItemStackHandlerBehaviour;
 import com.simibubi.create.content.kinetics.belt.behaviour.TransportedItemStackHandlerBehaviour.TransportedResult;
 import com.simibubi.create.content.kinetics.belt.transport.TransportedItemStack;
+import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import icu.silvet.mekanismomnitool.compat.mekanism.PipetteCompat;
 import icu.silvet.mekanismomnitool.core.mode.OmniToolState;
 import icu.silvet.mekanismomnitool.core.unit.ModDataComponents;
 import icu.silvet.mekanismomnitool.core.unit.PipetteTankData;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -57,6 +64,83 @@ public final class CreateCompat {
         ItemStack virtualWrench = wrench.getDefaultInstance();
         UseOnContext ctx = new UseOnContext(event.getLevel(), event.getEntity(), event.getHand(), virtualWrench, event.getHitVec());
         return virtualWrench.useOn(ctx);
+    }
+
+    /**
+     * Create Clipboard copy/paste support for CONFIG_CARD mode:
+     * - Shift + Right Click copies machine settings into Meka-Tool's Create CLIPBOARD_CONTENT component.
+     * - Right Click pastes copied settings onto a compatible Create SmartBlockEntity.
+     */
+    public static InteractionResult handleClipboardUseOn(PlayerInteractEvent.RightClickBlock event) {
+        Level level = event.getLevel();
+        BlockPos pos = event.getPos();
+        if (!(level.getBlockEntity(pos) instanceof SmartBlockEntity smartBE)) {
+            return InteractionResult.PASS;
+        }
+        Player player = event.getEntity();
+        ItemStack tool = event.getItemStack();
+        boolean copy = player.isShiftKeyDown();
+
+        ClipboardContent content = tool.getOrDefault(AllDataComponents.CLIPBOARD_CONTENT, ClipboardContent.EMPTY);
+        CompoundTag tag = copy ? new CompoundTag() : content.copiedValues().orElse(null);
+        if (!copy && tag == null) {
+            return InteractionResult.PASS;
+        }
+
+        boolean anyValid = false;
+        boolean anySuccess = false;
+        try {
+            Object obj = smartBE;
+            @SuppressWarnings("unchecked")
+            Iterable<BlockEntityBehaviour> behaviours = (Iterable<BlockEntityBehaviour>)
+                    obj.getClass().getMethod("getAllBehaviours").invoke(obj);
+            for (BlockEntityBehaviour behaviour : behaviours) {
+                if (!(behaviour instanceof ClipboardCloneable cc)) {
+                    continue;
+                }
+                anyValid = true;
+                String key = cc.getClipboardKey();
+                if (copy) {
+                    CompoundTag sub = new CompoundTag();
+                    if (cc.writeToClipboard(level.registryAccess(), sub, event.getFace())) {
+                        anySuccess = true;
+                        tag.put(key, sub);
+                    }
+                } else {
+                    anySuccess |= cc.readFromClipboard(level.registryAccess(), tag.getCompound(key), player, event.getFace(), level.isClientSide());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if ((Object) smartBE instanceof ClipboardCloneable ccbe) {
+            anyValid = true;
+            String key = ccbe.getClipboardKey();
+            if (copy) {
+                CompoundTag sub = new CompoundTag();
+                if (ccbe.writeToClipboard(level.registryAccess(), sub, event.getFace())) {
+                    anySuccess = true;
+                    tag.put(key, sub);
+                }
+            } else {
+                anySuccess |= ccbe.readFromClipboard(level.registryAccess(), tag.getCompound(key), player, event.getFace(), level.isClientSide());
+            }
+        }
+        if (!anyValid) {
+            return InteractionResult.PASS;
+        }
+        if (!level.isClientSide && anySuccess) {
+            if (copy) {
+                ClipboardContent updated = content.setType(ClipboardType.WRITTEN).setCopiedValues(tag);
+                tool.set(AllDataComponents.CLIPBOARD_CONTENT, updated);
+                tool.set(ModDataComponents.LAST_CONFIG_SOURCE.get(),
+                        "create:" + level.getBlockState(pos).getBlock().getDescriptionId());
+            }
+            player.displayClientMessage(Component
+                    .translatable(copy ? "create.clipboard.copied_from" : "create.clipboard.pasted_to",
+                            level.getBlockState(pos).getBlock().getName().withStyle(ChatFormatting.WHITE))
+                    .withStyle(ChatFormatting.GREEN), true);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     public static boolean tryProcessOneOnTransported(

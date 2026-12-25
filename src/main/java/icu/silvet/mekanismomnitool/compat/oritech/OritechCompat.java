@@ -24,8 +24,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import rearth.oritech.block.blocks.accelerator.AcceleratorControllerBlock;
-import rearth.oritech.block.blocks.accelerator.AcceleratorMotorBlock;
-import rearth.oritech.block.blocks.accelerator.AcceleratorRingBlock;
+import rearth.oritech.block.blocks.accelerator.AcceleratorPassthroughBlock;
 import rearth.oritech.block.blocks.processing.MachineCoreBlock;
 import rearth.oritech.block.entity.accelerator.AcceleratorControllerBlockEntity;
 import rearth.oritech.block.entity.accelerator.AcceleratorParticleLogic;
@@ -33,11 +32,16 @@ import rearth.oritech.block.entity.interaction.LaserArmBlockEntity;
 import rearth.oritech.init.BlockContent;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Soft-dependency Oritech compatibility handler.
@@ -171,8 +175,7 @@ public final class OritechCompat {
         }
 
         boolean isTrack = blockState.getBlock() instanceof AcceleratorControllerBlock
-                || blockState.getBlock() instanceof AcceleratorRingBlock
-                || blockState.getBlock() instanceof AcceleratorMotorBlock;
+                || blockState.getBlock() instanceof AcceleratorPassthroughBlock;
 
         // Non-track blocks require Shift + Right Click to direct-fire
         if (!isTrack && !player.isShiftKeyDown()) {
@@ -199,18 +202,27 @@ public final class OritechCompat {
         ItemStack particleItem = data.toParticleStack().copyWithCount(1);
 
         if (isTrack) {
-            AcceleratorControllerBlockEntity controller = findTrackController(level, pos);
-            if (controller != null) {
-                Direction preferredDir = chooseTrackDirection(level, pos, blockState, player.getDirection(), player.isShiftKeyDown());
-                if (injectParticleIntoController(level, player, pos, controller, particleItem, velocity, preferredDir)) {
+            if (level instanceof ServerLevel serverLevel) {
+                AcceleratorControllerBlockEntity controller = findTrackController(level, pos);
+                boolean isVirtual = false;
+                if (controller == null) {
+                    controller = new AcceleratorControllerBlockEntity(pos, BlockContent.ACCELERATOR_CONTROLLER.defaultBlockState());
+                    ((BlockEntity) controller).setLevel(serverLevel);
+                    isVirtual = true;
+                }
+                AcceleratorParticleLogic logic = new AcceleratorParticleLogic(
+                        ((BlockEntity) controller).getBlockPos(), serverLevel, controller);
+                Direction preferredDir = chooseTrackDirection(logic, pos, blockState, player.getDirection(), player.isShiftKeyDown(), velocity);
+                if (injectParticleIntoController(serverLevel, player, pos, controller, logic, particleItem, velocity, preferredDir, isVirtual)) {
                     consumeAntimatterAndParticle(player, tool, data, cost, units);
                     level.playSound(null, pos, SoundEvents.END_PORTAL_FRAME_FILL, SoundSource.PLAYERS, 0.8F, 1.4F);
                     player.displayClientMessage(Component.translatable("message.mekanismomnitool.particle.injected",
                             particleItem.getHoverName(), velocity), true);
                     return InteractionResult.CONSUME;
                 }
-                return InteractionResult.FAIL;
             }
+            // NEVER fall through to direct escape beam when right-clicking a track block!
+            return InteractionResult.FAIL;
         }
 
         // Direct high-energy launch in player's look direction
@@ -233,6 +245,11 @@ public final class OritechCompat {
                 data.withAntimatter(nextAntimatter, units).withParticle(nextCount > 0 ? data.particleItemId().orElse(null) : null, nextCount));
     }
 
+    private static final int[][] HORIZONTAL_8_DIRS = {
+            {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+            {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
+    };
+
     private static AcceleratorControllerBlockEntity findTrackController(Level level, BlockPos start) {
         if (level.getBlockEntity(start) instanceof AcceleratorControllerBlockEntity c) {
             return c;
@@ -241,35 +258,103 @@ public final class OritechCompat {
         Set<BlockPos> visited = new HashSet<>();
         queue.add(start);
         visited.add(start);
-        int limit = 64;
+        int limit = 512;
         while (!queue.isEmpty() && visited.size() < limit) {
             BlockPos cur = queue.poll();
-            for (Direction dir : Direction.Plane.HORIZONTAL) {
-                BlockPos next = cur.relative(dir);
-                if (!visited.add(next)) {
-                    continue;
-                }
-                BlockState st = level.getBlockState(next);
-                if (level.getBlockEntity(next) instanceof AcceleratorControllerBlockEntity c) {
-                    return c;
-                }
-                if (st.getBlock() instanceof AcceleratorRingBlock || st.getBlock() instanceof AcceleratorMotorBlock) {
-                    queue.add(next);
+            // Check 8 horizontal directions (4 cardinal + 4 diagonal, matching Oritech's 45-degree ring bends)
+            for (int[] d : HORIZONTAL_8_DIRS) {
+                for (int dist = 1; dist <= 32; dist++) {
+                    BlockPos next = cur.offset(d[0] * dist, 0, d[1] * dist);
+                    BlockState st = level.getBlockState(next);
+                    if (st.isAir()) {
+                        continue;
+                    }
+                    if (level.getBlockEntity(next) instanceof AcceleratorControllerBlockEntity c) {
+                        return c;
+                    }
+                    if (st.getBlock() instanceof AcceleratorPassthroughBlock) {
+                        if (visited.add(next)) {
+                            queue.add(next);
+                        }
+                        break;
+                    }
+                    break;
                 }
             }
         }
         return null;
     }
 
+    private static final List<VirtualParticleRunner> VIRTUAL_RUNNERS = new ArrayList<>();
+
+    private record VirtualParticleRunner(
+            ServerLevel level,
+            AcceleratorControllerBlockEntity controller,
+            AcceleratorParticleLogic logic,
+            AcceleratorParticleLogic.ActiveParticle particle,
+            UUID ownerId,
+            int[] ticks
+    ) {}
+
+    public static void tickVirtualParticles(net.minecraft.server.MinecraftServer server) {
+        if (VIRTUAL_RUNNERS.isEmpty()) {
+            return;
+        }
+        Iterator<VirtualParticleRunner> it = VIRTUAL_RUNNERS.iterator();
+        while (it.hasNext()) {
+            VirtualParticleRunner runner = it.next();
+            try {
+                runner.ticks[0]++;
+                if (runner.ticks[0] > 200) {
+                    it.remove();
+                    continue;
+                }
+                runner.logic.update(runner.particle);
+                Player owner = server.getPlayerList().getPlayer(runner.ownerId);
+                if (owner != null) {
+                    transferControllerOutputs(runner.controller, owner);
+                }
+                Field particleField = AcceleratorControllerBlockEntity.class.getDeclaredField("particle");
+                particleField.setAccessible(true);
+                if (particleField.get(runner.controller) == null) {
+                    it.remove();
+                }
+            } catch (Throwable t) {
+                icu.silvet.mekanismomnitool.MekanismOmniTool.LOGGER.error("[Oritech] Error ticking virtual accelerator particle", t);
+                it.remove();
+            }
+        }
+    }
+
+    private static void transferControllerOutputs(AcceleratorControllerBlockEntity controller, Player player) {
+        try {
+            Field invField = AcceleratorControllerBlockEntity.class.getDeclaredField("inventory");
+            invField.setAccessible(true);
+            Object inv = invField.get(controller);
+            if (inv instanceof net.minecraft.world.Container container) {
+                for (int i = 0; i < container.getContainerSize(); i++) {
+                    ItemStack out = container.getItem(i);
+                    if (!out.isEmpty()) {
+                        player.getInventory().placeItemBackInInventory(out.copy());
+                        container.setItem(i, ItemStack.EMPTY);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static boolean injectParticleIntoController(
-            Level level,
+            ServerLevel level,
             Player player,
             BlockPos injectPos,
             AcceleratorControllerBlockEntity controller,
+            AcceleratorParticleLogic logic,
             ItemStack particleItem,
             long velocity,
-            Direction preferredDir
+            Direction preferredDir,
+            boolean isVirtual
     ) {
         try {
             Field particleField = AcceleratorControllerBlockEntity.class.getDeclaredField("particle");
@@ -288,38 +373,23 @@ public final class OritechCompat {
                 ((BlockEntity) second).setLevel(level);
                 activeItemField.set(second, particleItem);
                 particleField.set(second, new AcceleratorParticleLogic.ActiveParticle(collisionPoint, velocity, injectPos, injectPos));
-                var collideMethod = AcceleratorControllerBlockEntity.class.getMethod(
+                Method collideMethod = AcceleratorControllerBlockEntity.class.getMethod(
                         "onParticleCollided", long.class, Vec3.class, AcceleratorControllerBlockEntity.class);
                 collideMethod.invoke(controller, impactSpeed, collisionPoint, second);
-                // Transfer any outputs produced inside the temporary second controller into the player's inventory
-                try {
-                    Field invField = AcceleratorControllerBlockEntity.class.getDeclaredField("inventory");
-                    invField.setAccessible(true);
-                    Object inv = invField.get(second);
-                    if (inv instanceof net.minecraft.world.Container container) {
-                        for (int i = 0; i < container.getContainerSize(); i++) {
-                            ItemStack out = container.getItem(i);
-                            if (!out.isEmpty()) {
-                                player.getInventory().placeItemBackInInventory(out.copy());
-                                container.setItem(i, ItemStack.EMPTY);
-                            }
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
+                transferControllerOutputs(second, player);
                 return true;
             }
 
-            // Find next gate along track in preferred direction (fallback: opposite)
-            BlockPos nextGate = findAdjacentGate(level, injectPos, preferredDir);
+            // Find next gate along track in preferred direction using Oritech's AcceleratorParticleLogic.findNextGate
+            BlockPos nextGate = logic.findNextGate(injectPos, preferredDir.getNormal(), velocity);
             if (nextGate == null) {
-                nextGate = findAdjacentGate(level, injectPos, preferredDir.getOpposite());
+                nextGate = logic.findNextGate(injectPos, preferredDir.getOpposite().getNormal(), velocity);
             }
             if (nextGate == null) {
                 nextGate = injectPos.relative(preferredDir);
             }
             // Ensure controller's AcceleratorParticleLogic is initialized
-            var initMethod = AcceleratorControllerBlockEntity.class.getDeclaredMethod("initParticleLogic");
+            Method initMethod = AcceleratorControllerBlockEntity.class.getDeclaredMethod("initParticleLogic");
             initMethod.setAccessible(true);
             initMethod.invoke(controller);
 
@@ -337,7 +407,11 @@ public final class OritechCompat {
             activeMap.put(injectPos, controllerPos);
             activeMap.put(nextGate, controllerPos);
 
-            ((BlockEntity) controller).setChanged();
+            if (isVirtual) {
+                VIRTUAL_RUNNERS.add(new VirtualParticleRunner(level, controller, logic, active, player.getUUID(), new int[]{0}));
+            } else {
+                ((BlockEntity) controller).setChanged();
+            }
             return true;
         } catch (Throwable t) {
             icu.silvet.mekanismomnitool.MekanismOmniTool.LOGGER.error("[Oritech] Failed to inject particle into accelerator at {}", injectPos, t);
@@ -350,15 +424,17 @@ public final class OritechCompat {
      * - If the player is facing parallel to the track axis -> forward (Right Click) / backward (Shift + Right Click).
      * - Otherwise (perpendicular to track) -> right (Right Click) / left (Shift + Right Click).
      */
-    private static Direction chooseTrackDirection(Level level, BlockPos pos, BlockState state, Direction playerFacing, boolean sneak) {
+    private static Direction chooseTrackDirection(AcceleratorParticleLogic logic, BlockPos pos, BlockState state, Direction playerFacing, boolean sneak, long velocity) {
         Direction.Axis trackAxis = null;
         if (state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)) {
             trackAxis = state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING).getAxis();
         }
         // Fallback: detect actual gate connectivity if property missing or ambiguous
         if (trackAxis == null) {
-            boolean hasNS = findAdjacentGate(level, pos, Direction.NORTH) != null || findAdjacentGate(level, pos, Direction.SOUTH) != null;
-            boolean hasEW = findAdjacentGate(level, pos, Direction.EAST) != null || findAdjacentGate(level, pos, Direction.WEST) != null;
+            boolean hasNS = logic.findNextGate(pos, Direction.NORTH.getNormal(), velocity) != null
+                    || logic.findNextGate(pos, Direction.SOUTH.getNormal(), velocity) != null;
+            boolean hasEW = logic.findNextGate(pos, Direction.EAST.getNormal(), velocity) != null
+                    || logic.findNextGate(pos, Direction.WEST.getNormal(), velocity) != null;
             if (hasNS && !hasEW) {
                 trackAxis = Direction.Axis.Z;
             } else if (hasEW && !hasNS) {
@@ -369,17 +445,6 @@ public final class OritechCompat {
             return sneak ? playerFacing.getOpposite() : playerFacing;
         }
         return sneak ? playerFacing.getCounterClockWise() : playerFacing.getClockWise();
-    }
-
-    private static BlockPos findAdjacentGate(Level level, BlockPos from, Direction dir) {
-        for (int i = 1; i <= 16; i++) {
-            BlockPos check = from.relative(dir, i);
-            BlockState st = level.getBlockState(check);
-            if (st.getBlock() instanceof AcceleratorRingBlock || st.getBlock() instanceof AcceleratorMotorBlock) {
-                return check;
-            }
-        }
-        return null;
     }
 
     private static void playParticleSound(Level level, BlockPos pos) {

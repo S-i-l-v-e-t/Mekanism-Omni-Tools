@@ -36,7 +36,14 @@ public final class IPProjectionCompat {
         }
         int rot = rec.rotation() != null ? rec.rotation().ordinal() : 0;
         int mir = rec.isMirrored() ? Mirror.LEFT_RIGHT.ordinal() : Mirror.NONE.ordinal();
-        return current.withIpBinding(rec.multiblock().getUniqueName().toString(), rot, mir);
+        ProjectionAssistData bound = current.withIpBinding(rec.multiblock().getUniqueName().toString(), rot, mir);
+        if (rec.pos() != null) {
+            bound = bound.withDeployed(rec.pos());
+            // Cancel original IP projector placement (ProjectorItem checks pos != null, not isPlaced)
+            stack.set(IPDataComponents.PROJECTOR_SETTINGS,
+                    new Settings.SettingsRecord(rec.multiblock(), null, rec.mode(), rec.rotation(), rec.isMirrored(), false));
+        }
+        return bound;
     }
 
     public static Map<BlockPos, BlockState> loadBlocks(Level level, ProjectionAssistData data) {

@@ -97,6 +97,9 @@ public final class OmniToolEvents {
                 if (result == InteractionResult.PASS && ModList.get().isLoaded("ae2")) {
                     result = AE2Compat.handleMemoryCardUseOn(event);
                 }
+                if (result == InteractionResult.PASS && ModList.get().isLoaded("create")) {
+                    result = CreateCompat.handleClipboardUseOn(event);
+                }
             }
             case PIPETTE -> {
                 if (ModList.get().isLoaded("mekanism")) {
@@ -231,6 +234,9 @@ public final class OmniToolEvents {
     public static void onServerTick(ServerTickEvent.Post event) {
         if (ModList.get().isLoaded("create")) {
             icu.silvet.mekanismomnitool.compat.create.PortableProcessingCompat.tickActiveProcesses(event.getServer());
+        }
+        if (ModList.get().isLoaded("oritech")) {
+            icu.silvet.mekanismomnitool.compat.oritech.OritechCompat.tickVirtualParticles(event.getServer());
         }
     }
 

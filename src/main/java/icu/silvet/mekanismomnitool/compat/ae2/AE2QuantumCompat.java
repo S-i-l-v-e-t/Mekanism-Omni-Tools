@@ -10,7 +10,9 @@ import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.parts.IPart;
 import appeng.api.parts.IPartHost;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
 import appeng.api.upgrades.IUpgradeableObject;
 import appeng.blockentity.qnb.QuantumBridgeBlockEntity;
@@ -119,6 +121,37 @@ public final class AE2QuantumCompat {
             return ItemStack.EMPTY;
         }
         return drop.copyWithCount((int) (drop.getCount() - inserted));
+    }
+
+    /**
+     * If the player is linked to an AE2 quantum network and the item is craftable or emittable,
+     * opens AE2's native CraftAmountMenu so the player can confirm the crafting job.
+     * Returns true if the menu was opened.
+     */
+    public static boolean tryOpenCraftAmountMenu(ServerPlayer player, ItemStack tool, ItemStack template, int amount) {
+        if (amount <= 0 || template.isEmpty()) {
+            return false;
+        }
+        QuantumExtractionData data = tool.getOrDefault(ModDataComponents.QUANTUM_EXTRACTION.get(), QuantumExtractionData.EMPTY);
+        if (!data.enabled() || !data.hasSingularity()) {
+            return false;
+        }
+        IGrid grid = resolveGrid(player.level(), data.ae2SingularityId());
+        if (grid == null) {
+            return false;
+        }
+        AEItemKey key = AEItemKey.of(template);
+        ICraftingService crafting = grid.getCraftingService();
+        if (crafting.isCraftable(key) || crafting.canEmitFor(key)) {
+            CraftAmountMenu.open(
+                    player,
+                    MenuLocators.forHand(player, InteractionHand.MAIN_HAND),
+                    key,
+                    amount
+            );
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -276,6 +309,56 @@ public final class AE2QuantumCompat {
         }
         long extracted = storage.extract(key, 1, Actionable.MODULATE, IActionSource.ofPlayer(player));
         return extracted >= 1;
+    }
+
+    public static boolean extractFluidFromAe2(ServerPlayer player, QuantumExtractionData data, net.minecraft.world.level.material.Fluid fluid, int amountMb) {
+        if (!data.enabled() || !data.hasSingularity() || amountMb <= 0) {
+            return false;
+        }
+        IGrid grid = resolveGrid(player.level(), data.ae2SingularityId());
+        if (grid == null) {
+            return false;
+        }
+        AEFluidKey key = AEFluidKey.of(fluid);
+        MEStorage storage = grid.getStorageService().getInventory();
+        IActionSource source = IActionSource.ofPlayer(player);
+        if (storage.extract(key, amountMb, Actionable.SIMULATE, source) < amountMb) {
+            return false;
+        }
+        return storage.extract(key, amountMb, Actionable.MODULATE, source) >= amountMb;
+    }
+
+    /**
+     * Soft-dependency extraction for Mekanism chemicals stored in an AE2 network (e.g. via Applied Mekanistics).
+     * Matches any non-item, non-fluid AEKey whose ResourceLocation ID matches chemicalId.
+     */
+    public static boolean extractChemicalFromAe2(
+            ServerPlayer player,
+            QuantumExtractionData data,
+            net.minecraft.resources.ResourceLocation chemicalId,
+            long amountMb
+    ) {
+        if (!data.enabled() || !data.hasSingularity() || chemicalId == null || amountMb <= 0L) {
+            return false;
+        }
+        IGrid grid = resolveGrid(player.level(), data.ae2SingularityId());
+        if (grid == null) {
+            return false;
+        }
+        MEStorage storage = grid.getStorageService().getInventory();
+        IActionSource source = IActionSource.ofPlayer(player);
+        for (var entry : storage.getAvailableStacks()) {
+            AEKey key = entry.getKey();
+            if (key instanceof AEItemKey || key instanceof AEFluidKey) {
+                continue;
+            }
+            if (chemicalId.equals(key.getId()) && entry.getLongValue() >= amountMb) {
+                if (storage.extract(key, amountMb, Actionable.SIMULATE, source) >= amountMb) {
+                    return storage.extract(key, amountMb, Actionable.MODULATE, source) >= amountMb;
+                }
+            }
+        }
+        return false;
     }
 
     @Nullable

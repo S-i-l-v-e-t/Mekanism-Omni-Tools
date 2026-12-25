@@ -49,7 +49,7 @@ public abstract class GuiRadialSelectorMixin {
         if (icu.silvet.mekanismomnitool.compat.mekanism.QuantumToggleRadialCompat.isQuantumRadialData(radialData)) {
             ci.cancel();
             if (this.selection instanceof icu.silvet.mekanismomnitool.compat.mekanism.QuantumToggleRadialCompat.ToggleMode tm) {
-                PacketDistributor.sendToServer(new ModNetwork.SetQuantumEnabledPayload(tm.enabled()));
+                PacketDistributor.sendToServer(new ModNetwork.SetQuantumEnabledPayload(tm.mode()));
             }
         }
     }

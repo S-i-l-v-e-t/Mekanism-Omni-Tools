@@ -112,6 +112,7 @@
   "message.mekanismomnitool.projection.bound": "§bBound projection: §f%s",
   "message.mekanismomnitool.projection.reset": "§eProjection state & anchor reset",
   "message.mekanismomnitool.projection.deployed": "§aProjection locked at §f(%s, %s, %s)",
+  "message.mekanismomnitool.projection.slice": "§bProjection Slice: §f%s / %s",
   "message.mekanismomnitool.projection.missing_item": "§cMissing block item: §f%s",
   "message.mekanismomnitool.projection.synced": "§bSynced schematic from server: §f%s §7(%s blocks)",
   "message.mekanismomnitool.projection.sync_failed": "§cSchematic not found on server: §f%s",
@@ -145,6 +146,14 @@
   "message.mekanismomnitool.pipette.push_fluid_converted": "§6-%s mB §r%s §8(Rotary) §7(%s mB)",
   "message.mekanismomnitool.pipette.push_chemical_converted": "§6-%s mB §r%s §8(Rotary) §7(%s mB)",
   "radial.mekanismomnitool.quantum_off": "Quantum Pull: OFF",
-  "radial.mekanismomnitool.quantum_on": "Quantum Pull: ON",
-  "hud.mekanismomnitool.quantum.off": "§7Quantum Link: §8Disabled"
+  "radial.mekanismomnitool.quantum_storage_network": "Quantum Pull: Storage Network",
+  "radial.mekanismomnitool.quantum_inventory": "Quantum Pull: Inventory",
+  "hud.mekanismomnitool.quantum.off": "§7Quantum Link: §8Disabled",
+  "hud.mekanismomnitool.quantum.inventory_qio": "§7Quantum Link: §bInventory §7/ §aQIO %s",
+  "hud.mekanismomnitool.quantum.inventory_ae2": "§7Quantum Link: §bInventory §7/ §dAE2 #%s",
+  "hud.mekanismomnitool.quantum.inventory_none": "§7Quantum Link: §bInventory §7/ §8Unbound",
+  "tooltip.mekanismomnitool.config_card.copied": "§7Copied Config: §f%s",
+  "tooltip.mekanismomnitool.config_card.p2p": "§7P2P Channel: %s",
+  "hud.mekanismomnitool.mode.interaction": "§7Mode: §f%s",
+  "hud.mekanismomnitool.mode.wrench": "§7Wrench: §f%s"
 }

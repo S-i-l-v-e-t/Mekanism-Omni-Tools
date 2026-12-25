@@ -80,13 +80,14 @@ public final class QuantumQioCompat {
         if (!data.enabled()) {
             return;
         }
+        boolean inventoryFirst = data.inventoryFirst();
         boolean useQio = data.hasQioFrequency();
         boolean useAe2 = !useQio && data.hasSingularity() && ModList.get().isLoaded("ae2");
-        if (!useQio && !useAe2) {
+        if (!inventoryFirst && !useQio && !useAe2) {
             return;
         }
         QIOFrequency freq = useQio ? resolveQioFrequency(player, data) : null;
-        if (useQio && freq == null) {
+        if (useQio && freq == null && !inventoryFirst) {
             return;
         }
         boolean whitelist = OmniToolModules.QuantumExtractionModule.isWhitelist(tool);
@@ -107,12 +108,26 @@ public final class QuantumQioCompat {
             if (!data.passesFilter(id, whitelist)) {
                 continue;
             }
-            ItemStack remainder;
-            if (useQio) {
-                remainder = freq.addItem(drop.copy());
+            ItemStack remainder = drop.copy();
+            if (inventoryFirst) {
+                // Inventory mode: insert into player inventory first, overflow into network, fallback to world drop.
+                player.getInventory().add(remainder);
+                if (!remainder.isEmpty()) {
+                    if (useQio && freq != null) {
+                        remainder = freq.addItem(remainder);
+                    } else if (useAe2) {
+                        remainder = icu.silvet.mekanismomnitool.compat.ae2.AE2QuantumCompat
+                                .insertDropToAE2(player, data.ae2SingularityId(), remainder);
+                    }
+                }
             } else {
-                remainder = icu.silvet.mekanismomnitool.compat.ae2.AE2QuantumCompat
-                        .insertDropToAE2(player, data.ae2SingularityId(), drop.copy());
+                // Storage Network mode: directly into QIO or AE2; remainder falls back to world drop.
+                if (useQio && freq != null) {
+                    remainder = freq.addItem(remainder);
+                } else if (useAe2) {
+                    remainder = icu.silvet.mekanismomnitool.compat.ae2.AE2QuantumCompat
+                            .insertDropToAE2(player, data.ae2SingularityId(), remainder);
+                }
             }
             if (remainder.isEmpty()) {
                 it.remove();

@@ -46,18 +46,39 @@ public abstract class MekanismHUDMixin {
             List<List<Component>> initial,
             @Coerce Object builder
     ) {
+        int beforeGroups = initial.size();
         int count = mot$callMakeComponent(self, hudProvider, player, stack, slot, initial, builder);
+        if (OmniToolStateHelper.isMekaTool(stack)) {
+            count += mot$appendActiveModeLine(stack, initial, beforeGroups);
+        }
         // On the first equipment slot (OFFHAND), append hotbar Meka-Tool strings if not already held in either hand
         if (slot == EquipmentSlot.OFFHAND) {
             ItemStack hotbarTool = mot$findUnheldHotbarMekaTool(player);
             if (!hotbarTool.isEmpty()) {
                 IItemHUDProvider provider = getHudProvider(hotbarTool);
                 if (provider != null) {
+                    int hotbarBefore = initial.size();
                     count += mot$callMakeComponent(self, provider, player, hotbarTool, EquipmentSlot.MAINHAND, initial, builder);
+                    count += mot$appendActiveModeLine(hotbarTool, initial, hotbarBefore);
                 }
             }
         }
         return count;
+    }
+
+    @Unique
+    private static int mot$appendActiveModeLine(ItemStack stack, List<List<Component>> initial, int groupStartIdx) {
+        var mode = OmniToolStateHelper.getActiveMode(stack);
+        String key = mode.isWrenchMode() ? "hud.mekanismomnitool.mode.wrench" : "hud.mekanismomnitool.mode.interaction";
+        Component line = Component.translatable(key, Component.translatable(mode.getTranslationKey()));
+        if (initial.size() > groupStartIdx) {
+            initial.get(groupStartIdx).add(0, line);
+        } else {
+            var group = new java.util.ArrayList<Component>(1);
+            group.add(line);
+            initial.add(group);
+        }
+        return 1;
     }
 
     @Unique

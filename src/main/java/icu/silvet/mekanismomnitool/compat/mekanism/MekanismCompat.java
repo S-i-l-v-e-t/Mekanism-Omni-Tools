@@ -105,6 +105,7 @@ public final class MekanismCompat {
                     }
                 }
                 stack.set(MekanismDataComponents.CONFIGURATION_DATA.get(), data);
+                stack.set(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.LAST_CONFIG_SOURCE.get(), "mekanism");
                 player.displayClientMessage(MekanismLang.CONFIG_CARD_GOT.translate(EnumColor.INDIGO, TextComponentUtil.translate(translationKey)), true);
             }
             return InteractionResult.sidedSuccess(world.isClientSide);
