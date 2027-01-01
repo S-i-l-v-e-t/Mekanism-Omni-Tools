@@ -70,7 +70,17 @@ public abstract class MekanismHUDMixin {
     private static int mot$appendActiveModeLine(ItemStack stack, List<List<Component>> initial, int groupStartIdx) {
         var mode = OmniToolStateHelper.getActiveMode(stack);
         String key = mode.isWrenchMode() ? "hud.mekanismomnitool.mode.wrench" : "hud.mekanismomnitool.mode.interaction";
-        Component line = Component.translatable(key, Component.translatable(mode.getTranslationKey()));
+        Component value;
+        if (mode == icu.silvet.mekanismomnitool.core.mode.InteractionMode.CONFIG_CARD) {
+            int subMode = stack.getOrDefault(
+                    icu.silvet.mekanismomnitool.core.unit.ModDataComponents.CONFIG_CARD_MODE.get(),
+                    icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.MEK_CONFIG_CARD
+            );
+            value = Component.translatable(icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.langKeyFor(subMode));
+        } else {
+            value = Component.translatable(mode.getTranslationKey());
+        }
+        Component line = Component.translatable(key, value);
         if (initial.size() > groupStartIdx) {
             initial.get(groupStartIdx).add(0, line);
         } else {

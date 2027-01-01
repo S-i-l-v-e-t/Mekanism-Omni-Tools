@@ -58,6 +58,20 @@ public interface IRadialModuleContainerItemMixin {
                 }
                 return;
             }
+            if (icu.silvet.mekanismomnitool.compat.mekanism.ConfigCardRadialCompat.isConfigCardRadialData(data)) {
+                M mode = icu.silvet.mekanismomnitool.compat.mekanism.ConfigCardRadialCompat.getMode(stack, data);
+                if (mode != null) {
+                    cir.setReturnValue(mode);
+                }
+                return;
+            }
+            if (icu.silvet.mekanismomnitool.compat.mekanism.PipettePriorityRadialCompat.isPipettePriorityRadialData(data)) {
+                M mode = icu.silvet.mekanismomnitool.compat.mekanism.PipettePriorityRadialCompat.getMode(stack, data);
+                if (mode != null) {
+                    cir.setReturnValue(mode);
+                }
+                return;
+            }
         }
         if (!MekanismRadialCompat.isOmniRadialData(data)) {
             return;

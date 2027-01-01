@@ -83,7 +83,7 @@ public final class OmniToolModules {
         }
     }
 
-    /** Config / Memory Card module renders the most recently copied config & P2P channel on MekaSuit HUD. */
+    /** Config / Memory Card module renders only the HUD info matching the active ConfigCardMode sub-mode. */
     public static final class ConfigCardModule implements ICustomModule<ConfigCardModule> {
         static final ConfigCardModule INSTANCE = new ConfigCardModule();
 
@@ -98,43 +98,75 @@ public final class OmniToolModules {
             if (OmniToolStateHelper.getActiveMode(stack) != InteractionMode.CONFIG_CARD) {
                 return;
             }
-            String lastSource = stack.get(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.LAST_CONFIG_SOURCE.get());
-            Component copiedName = resolveLastCopiedConfigName(stack, lastSource);
-            if (copiedName != null) {
-                hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.copied", copiedName));
-            }
-            if (ModList.get().isLoaded("ae2")) {
-                Component p2p = icu.silvet.mekanismomnitool.compat.ae2.AE2Compat.getP2pFrequencyTooltip(stack);
-                if (p2p != null) {
-                    hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.p2p", p2p));
-                }
-            }
-        }
-
-        @org.jetbrains.annotations.Nullable
-        private static Component resolveLastCopiedConfigName(ItemStack stack, @org.jetbrains.annotations.Nullable String lastSource) {
-            if (lastSource != null) {
-                if (lastSource.equals("mekanism")) {
-                    return getMekConfigCardName(stack);
-                }
-                if (lastSource.equals("ae2") && ModList.get().isLoaded("ae2")) {
-                    return icu.silvet.mekanismomnitool.compat.ae2.AE2Compat.getMemoryCardSourceTooltip(stack);
-                }
-                if (lastSource.startsWith("create:")) {
-                    String descId = lastSource.substring("create:".length());
-                    if (!descId.isEmpty()) {
-                        return Component.translatable(descId);
+            int subMode = stack.getOrDefault(
+                    icu.silvet.mekanismomnitool.core.unit.ModDataComponents.CONFIG_CARD_MODE.get(),
+                    icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.MEK_CONFIG_CARD
+            );
+            switch (subMode) {
+                case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.MEK_CONFIG_CARD -> {
+                    Component mek = getMekConfigCardName(stack);
+                    if (mek != null) {
+                        hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.copied", mek));
                     }
                 }
+                case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.AE2_MEMORY_CARD -> {
+                    if (ModList.get().isLoaded("ae2")) {
+                        Component ae = icu.silvet.mekanismomnitool.compat.ae2.AE2Compat.getMemoryCardSourceTooltip(stack);
+                        if (ae != null) {
+                            hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.copied", ae));
+                        }
+                        Component p2p = icu.silvet.mekanismomnitool.compat.ae2.AE2Compat.getP2pFrequencyTooltip(stack);
+                        if (p2p != null) {
+                            hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.p2p", p2p));
+                        }
+                    }
+                }
+                case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.CREATE_CLIPBOARD -> {
+                    String descId = stack.get(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.LAST_CREATE_CLIPBOARD_SOURCE.get());
+                    if (descId != null && !descId.isEmpty()) {
+                        hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.copied", Component.translatable(descId)));
+                    } else {
+                        String lastSource = stack.get(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.LAST_CONFIG_SOURCE.get());
+                        if (lastSource != null && lastSource.startsWith("create:")) {
+                            String fallback = lastSource.substring("create:".length());
+                            if (!fallback.isEmpty()) {
+                                hudStringAdder.accept(Component.translatable("tooltip.mekanismomnitool.config_card.copied", Component.translatable(fallback)));
+                            }
+                        }
+                    }
+                }
+                case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.ORITECH_DESIGNATOR -> {
+                    if (ModList.get().isLoaded("oritech")) {
+                        net.minecraft.core.BlockPos pos = icu.silvet.mekanismomnitool.compat.oritech.OritechCompat.getDesignatorTargetPos(stack);
+                        if (pos != null) {
+                            hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.oritech.designator_pos", pos.getX(), pos.getY(), pos.getZ()));
+                        } else {
+                            hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.oritech.designator_idle"));
+                        }
+                    }
+                }
+                case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.ORITECH_LASER -> {
+                    if (ModList.get().isLoaded("oritech")) {
+                        var state = OmniToolStateHelper.getState(stack);
+                        switch (state.getOritechSelectorState()) {
+                            case SELECT_TARGET -> {
+                                if (state.oritechBoundPos().isPresent()) {
+                                    var bp = state.oritechBoundPos().get();
+                                    hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.oritech.laser_select", bp.getX(), bp.getY(), bp.getZ()));
+                                }
+                            }
+                            case COPY_PASTE -> {
+                                if (state.oritechCopiedPos().isPresent()) {
+                                    var cp = state.oritechCopiedPos().get();
+                                    hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.oritech.laser_paste", cp.getX(), cp.getY(), cp.getZ()));
+                                }
+                            }
+                            default -> hudStringAdder.accept(Component.translatable("hud.mekanismomnitool.oritech.laser_idle"));
+                        }
+                    }
+                }
+                default -> {}
             }
-            Component mek = getMekConfigCardName(stack);
-            if (mek != null) {
-                return mek;
-            }
-            if (ModList.get().isLoaded("ae2")) {
-                return icu.silvet.mekanismomnitool.compat.ae2.AE2Compat.getMemoryCardSourceTooltip(stack);
-            }
-            return null;
         }
 
         @org.jetbrains.annotations.Nullable

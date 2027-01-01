@@ -48,15 +48,82 @@ public final class PipetteCompat {
         Direction face = event.getFace();
         int stepMb = Math.max(1, state.pipetteStepMb());
 
-        IFluidHandler fluidTarget = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, pos, face);
-        IChemicalHandler chemTarget = level.getCapability(Capabilities.CHEMICAL.block(), pos, face);
+        IFluidHandler fluidFace = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, pos, face);
+        IChemicalHandler chemFace = level.getCapability(Capabilities.CHEMICAL.block(), pos, face);
+        // Fallback to null-side capability for non-IO faces and multiblocks (e.g. Immersive Engineering / Mekanism)
+        IFluidHandler fluidNull = face != null ? level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, pos, null) : null;
+        IChemicalHandler chemNull = face != null ? level.getCapability(Capabilities.CHEMICAL.block(), pos, null) : null;
+
+        IFluidHandler fluidTarget = fluidFace != null ? fluidFace : fluidNull;
+        IChemicalHandler chemTarget = chemFace != null ? chemFace : chemNull;
 
         if (fluidTarget == null && chemTarget == null) {
+            // Even when the clicked block face has no capability (e.g. non-port multiblock part),
+            // allow forced extraction from internal tanks when sneaking.
+            if (player.isShiftKeyDown() && !level.isClientSide) {
+                PipetteTankData tankData = tool.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
+                if (tryForceExtractFluid(player, level, pos, tool, tankData, null, stepMb)) {
+                    return InteractionResult.CONSUME;
+                }
+            }
             return InteractionResult.PASS;
         }
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
         }
+
+        InteractionResult res = tryHandlePipetteTargets(player, tool, state, stepMb, fluidTarget, chemTarget);
+        if (res == InteractionResult.PASS && (fluidNull != null && fluidNull != fluidTarget || chemNull != null && chemNull != chemTarget)) {
+            res = tryHandlePipetteTargets(player, tool, state, stepMb,
+                    fluidNull != null ? fluidNull : fluidTarget,
+                    chemNull != null ? chemNull : chemTarget);
+        }
+        if (res == InteractionResult.PASS && player.isShiftKeyDown()) {
+            PipetteTankData tankData = tool.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
+            if (tryForceExtractFluid(player, level, pos, tool, tankData, fluidNull != null ? fluidNull : fluidTarget, stepMb)) {
+                return InteractionResult.CONSUME;
+            }
+        }
+        return res;
+    }
+
+    private static boolean tryForceExtractFluid(
+            Player player,
+            Level level,
+            BlockPos pos,
+            ItemStack tool,
+            PipetteTankData tankData,
+            @org.jetbrains.annotations.Nullable IFluidHandler handler,
+            int stepMb
+    ) {
+        if (!tankData.isChemicalEmpty()) {
+            return false;
+        }
+        FluidStack current = tankData.toFluidStack();
+        int space = PipetteTankData.MAX_CAPACITY_MB - current.getAmount();
+        int toPull = Math.min(stepMb, space);
+        if (toPull <= 0) {
+            return false;
+        }
+        FluidStack drained = GenericFluidForceExtract.tryForceExtractFluid(level, pos, handler, current, toPull);
+        if (drained.isEmpty()) {
+            return false;
+        }
+        int total = current.isEmpty() ? drained.getAmount() : current.getAmount() + drained.getAmount();
+        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(drained, total));
+        player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.pull_fluid",
+                drained.getAmount(), drained.getHoverName(), total), true);
+        return true;
+    }
+
+    private static InteractionResult tryHandlePipetteTargets(
+            Player player,
+            ItemStack tool,
+            OmniToolState state,
+            int stepMb,
+            IFluidHandler fluidTarget,
+            IChemicalHandler chemTarget
+    ) {
 
         PipetteTankData tankData = tool.getOrDefault(ModDataComponents.PIPETTE_TANK.get(), PipetteTankData.EMPTY);
         boolean extract = player.isShiftKeyDown();
@@ -82,17 +149,23 @@ public final class PipetteCompat {
                 }
                 return InteractionResult.PASS;
             }
-            // Empty tool: if autoConvert is ON and target fluid has a corresponding gas, extract as gas
+            // Empty tool: follow preferred type when autoConvert is ON, falling back to no conversion
+            boolean preferGas = tool.getOrDefault(ModDataComponents.PIPETTE_PREFER_GAS.get(), false);
             if (fluidTarget != null) {
-                if (autoConvert && tryExtractFluidAsChemical(player, tool, tankData, fluidTarget, stepMb)) {
+                if (autoConvert && preferGas && tryExtractFluidAsChemical(player, tool, tankData, fluidTarget, stepMb)) {
                     return InteractionResult.CONSUME;
                 }
                 if (tryExtractFluid(player, tool, tankData, fluidTarget, stepMb)) {
                     return InteractionResult.CONSUME;
                 }
             }
-            if (chemTarget != null && tryExtractChemical(player, tool, tankData, chemTarget, stepMb)) {
-                return InteractionResult.CONSUME;
+            if (chemTarget != null) {
+                if (autoConvert && !preferGas && tryExtractChemicalAsFluid(player, tool, tankData, chemTarget, stepMb)) {
+                    return InteractionResult.CONSUME;
+                }
+                if (tryExtractChemical(player, tool, tankData, chemTarget, stepMb)) {
+                    return InteractionResult.CONSUME;
+                }
             }
             return InteractionResult.PASS;
         } else {
@@ -154,8 +227,7 @@ public final class PipetteCompat {
             return false;
         }
         int remaining = current.getAmount() - filled;
-        ResourceLocation id = remaining > 0 ? tankData.fluidId().orElse(null) : null;
-        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(id, remaining));
+        tool.set(ModDataComponents.PIPETTE_TANK.get(), tankData.withFluid(current, remaining));
         player.displayClientMessage(Component.translatable("message.mekanismomnitool.pipette.push_fluid",
                 filled, current.getHoverName(), remaining), true);
         return true;
@@ -279,7 +351,7 @@ public final class PipetteCompat {
             return false;
         }
         FluidStack converted = RotaryConvertHelper.findFluidForChemical(player.level(), simChem);
-        if (converted.isEmpty() || !FluidStack.isSameFluidSameComponents(current, converted)) {
+        if (converted.isEmpty() || (!current.isEmpty() && !FluidStack.isSameFluidSameComponents(current, converted))) {
             return false;
         }
         if (simChem.getChemical().has(ChemicalAttributes.Radiation.class) && !hasRadiationShielding(player, tool)) {

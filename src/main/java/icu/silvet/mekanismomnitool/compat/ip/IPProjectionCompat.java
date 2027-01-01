@@ -35,7 +35,7 @@ public final class IPProjectionCompat {
             return null;
         }
         int rot = rec.rotation() != null ? rec.rotation().ordinal() : 0;
-        int mir = rec.isMirrored() ? Mirror.LEFT_RIGHT.ordinal() : Mirror.NONE.ordinal();
+        int mir = rec.isMirrored() ? Mirror.FRONT_BACK.ordinal() : Mirror.NONE.ordinal();
         ProjectionAssistData bound = current.withIpBinding(rec.multiblock().getUniqueName().toString(), rot, mir);
         if (rec.pos() != null) {
             bound = bound.withDeployed(rec.pos());
@@ -62,13 +62,14 @@ public final class IPProjectionCompat {
         Rotation rot = data.getRotation();
         Mirror mir = data.getMirror();
         StructurePlaceSettings settings = new StructurePlaceSettings().setRotation(rot).setMirror(mir);
+        BlockPos offset = computeIpOffset(multiblock.getSize(level), rot, mir == Mirror.FRONT_BACK);
 
         for (StructureTemplate.StructureBlockInfo info : multiblock.getStructure(level)) {
             BlockState state = info.state();
             if (state == null || state.isAir()) {
                 continue;
             }
-            BlockPos rel = StructureTemplate.calculateRelativePosition(settings, info.pos());
+            BlockPos rel = StructureTemplate.calculateRelativePosition(settings, info.pos()).subtract(offset);
             BlockState transformed;
             try {
                 transformed = state.mirror(mir).rotate(rot);
@@ -80,5 +81,37 @@ public final class IPProjectionCompat {
             }
         }
         return map;
+    }
+
+    /**
+     * Exact match of Immersive Petroleum's MultiblockProjection#updateData() corner-alignment & centering offset.
+     */
+    private static BlockPos computeIpOffset(net.minecraft.core.Vec3i size, Rotation rotation, boolean mirrored) {
+        int ox = 0;
+        int oz = 0;
+        if (!mirrored) {
+            switch (rotation) {
+                case CLOCKWISE_90 -> ox = 1 - size.getZ();
+                case CLOCKWISE_180 -> {
+                    ox = 1 - size.getX();
+                    oz = 1 - size.getZ();
+                }
+                case COUNTERCLOCKWISE_90 -> oz = 1 - size.getX();
+                default -> {}
+            }
+        } else {
+            switch (rotation) {
+                case NONE -> ox = 1 - size.getX();
+                case CLOCKWISE_90 -> {
+                    ox = 1 - size.getZ();
+                    oz = 1 - size.getX();
+                }
+                case CLOCKWISE_180 -> oz = 1 - size.getZ();
+                default -> {}
+            }
+        }
+        int cx = ((rotation.ordinal() % 2 == 0) ? size.getX() : size.getZ()) / 2;
+        int cz = ((rotation.ordinal() % 2 == 0) ? size.getZ() : size.getX()) / 2;
+        return new BlockPos(ox + cx, 0, oz + cz);
     }
 }

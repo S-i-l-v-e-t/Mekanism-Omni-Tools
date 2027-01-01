@@ -55,18 +55,14 @@ public final class ProjectionAssistHelper {
     }
 
     /**
-     * LAlt + Right Click:
-     * - Offhand holds Create schematic or IP projector -> bind snapshot (unlocks previous anchor).
-     * - Offhand is empty -> reset state & unlock anchor.
+     * Secondary Modifier + Right Click: binds Create schematic / IP projector from offhand only (never unlocks/resets).
      */
-    public static void handleBindOrReset(ServerPlayer player, ItemStack tool) {
+    public static void handleBind(ServerPlayer player, ItemStack tool) {
         if (!isVisionActive(player)) {
             return;
         }
         ItemStack offhand = player.getOffhandItem();
         if (offhand.isEmpty()) {
-            tool.set(ModDataComponents.PROJECTION_ASSIST.get(), ProjectionAssistData.EMPTY);
-            player.displayClientMessage(Component.translatable("message.mekanismomnitool.projection.reset"), true);
             return;
         }
         ProjectionAssistData current = tool.getOrDefault(ModDataComponents.PROJECTION_ASSIST.get(), ProjectionAssistData.EMPTY);
@@ -84,6 +80,43 @@ public final class ProjectionAssistHelper {
                     true
             );
         }
+    }
+
+    /**
+     * Sneak + Secondary Modifier + Right Click:
+     * - If currently deployed -> unlock world anchor while preserving rotation, mirror, and slice.
+     * - If already unlocked -> reset projection state completely.
+     */
+    public static void handleUnlockOrReset(ServerPlayer player, ItemStack tool) {
+        if (!isVisionActive(player)) {
+            return;
+        }
+        ProjectionAssistData current = tool.getOrDefault(ModDataComponents.PROJECTION_ASSIST.get(), ProjectionAssistData.EMPTY);
+        if (current.isBound() && current.deployed()) {
+            tool.set(ModDataComponents.PROJECTION_ASSIST.get(), current.withUnlocked());
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.projection.unlocked"), true);
+        } else if (current.isBound()) {
+            tool.set(ModDataComponents.PROJECTION_ASSIST.get(), ProjectionAssistData.EMPTY);
+            player.displayClientMessage(Component.translatable("message.mekanismomnitool.projection.reset"), true);
+        }
+    }
+
+    /**
+     * Moves the deployed projection anchor by `delta` blocks strictly along the player's nearest
+     * single cardinal look axis (±X, ±Y, or ±Z — never diagonal).
+     */
+    public static void handleMoveAxis(ServerPlayer player, ItemStack tool, int delta) {
+        if (!isVisionActive(player) || delta == 0) {
+            return;
+        }
+        var type = ModDataComponents.PROJECTION_ASSIST.get();
+        ProjectionAssistData data = tool.getOrDefault(type, ProjectionAssistData.EMPTY);
+        if (!data.deployed() || data.anchor().isEmpty()) {
+            return;
+        }
+        net.minecraft.core.Direction nearest = net.minecraft.core.Direction.orderedByNearest(player)[0];
+        BlockPos nextAnchor = data.anchor().get().relative(nearest, delta);
+        tool.set(type, data.withDeployed(nextAnchor));
     }
 
     public static InteractionResult handleDeployAt(Player player, ItemStack tool, BlockPos anchorPos) {

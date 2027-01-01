@@ -71,5 +71,32 @@ public final class ModDataComponents {
                             .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8)
             );
 
+    /** Stores the explicit CONFIG_CARD sub-mode (0=Mek, 1=AE2, 2=Create Clipboard, 3=Oritech Designator, 4=Oritech Laser). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> CONFIG_CARD_MODE =
+            DATA_COMPONENTS.registerComponentType(
+                    "config_card_mode",
+                    builder -> builder
+                            .persistent(com.mojang.serialization.Codec.INT)
+                            .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT)
+            );
+
+    /** Stores the descriptionId of the last block copied by Create Clipboard sub-mode. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> LAST_CREATE_CLIPBOARD_SOURCE =
+            DATA_COMPONENTS.registerComponentType(
+                    "last_create_clipboard_source",
+                    builder -> builder
+                            .persistent(com.mojang.serialization.Codec.STRING)
+                            .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8)
+            );
+
+    /** Stores Pipette auto-conversion priority: false = Fluid First, true = Gas/Chemical First. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> PIPETTE_PREFER_GAS =
+            DATA_COMPONENTS.registerComponentType(
+                    "pipette_prefer_gas",
+                    builder -> builder
+                            .persistent(com.mojang.serialization.Codec.BOOL)
+                            .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL)
+            );
+
     private ModDataComponents() {}
 }

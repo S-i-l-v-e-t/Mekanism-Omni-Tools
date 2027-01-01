@@ -87,6 +87,16 @@ public final class ModNetwork {
                 SetQuantumEnabledPayload.STREAM_CODEC,
                 SetQuantumEnabledPayload::handle
         );
+        registrar.playToServer(
+                SetConfigCardModePayload.TYPE,
+                SetConfigCardModePayload.STREAM_CODEC,
+                SetConfigCardModePayload::handle
+        );
+        registrar.playToServer(
+                SetPipettePriorityPayload.TYPE,
+                SetPipettePriorityPayload.STREAM_CODEC,
+                SetPipettePriorityPayload::handle
+        );
     }
 
     public record SetOmniModePayload(byte kind, String value) implements CustomPacketPayload {
@@ -176,6 +186,8 @@ public final class ModNetwork {
         public static final byte ACTION_ROT_XZ = 2;
         public static final byte ACTION_RESET_POS = 3;
         public static final byte ACTION_SLICE = 4;
+        public static final byte ACTION_BIND = 5;
+        public static final byte ACTION_MOVE = 6;
 
         public static final Type<AdjustProjectionPayload> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(MekanismOmniTool.MOD_ID, "adjust_projection"));
@@ -208,8 +220,10 @@ public final class ModNetwork {
                 switch (payload.action) {
                     case ACTION_ROT_Y -> stack.set(type, data.withRotationDelta(payload.delta));
                     case ACTION_MIRROR -> stack.set(type, data.withMirrorDelta(payload.delta == 0 ? 1 : payload.delta));
-                    case ACTION_RESET_POS -> icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.handleBindOrReset(player, stack);
+                    case ACTION_BIND -> icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.handleBind(player, stack);
+                    case ACTION_RESET_POS -> icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.handleUnlockOrReset(player, stack);
                     case ACTION_SLICE -> icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.handleAdjustSlice(player, stack, payload.delta);
+                    case ACTION_MOVE -> icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.handleMoveAxis(player, stack, payload.delta);
                     default -> {}
                 }
             });
@@ -590,6 +604,71 @@ public final class ModNetwork {
                     default -> "radial.mekanismomnitool.quantum_off";
                 };
                 player.displayClientMessage(net.minecraft.network.chat.Component.translatable(key), true);
+            });
+        }
+    }
+
+    public record SetConfigCardModePayload(int mode) implements CustomPacketPayload {
+        public static final Type<SetConfigCardModePayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(MekanismOmniTool.MOD_ID, "set_config_card_mode"));
+
+        public static final StreamCodec<ByteBuf, SetConfigCardModePayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, SetConfigCardModePayload::mode,
+                SetConfigCardModePayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+
+        public static void handle(SetConfigCardModePayload payload, IPayloadContext context) {
+            context.enqueueWork(() -> {
+                if (!(context.player() instanceof ServerPlayer player)) {
+                    return;
+                }
+                ItemStack stack = player.getMainHandItem();
+                if (!OmniToolStateHelper.isMekaTool(stack)) {
+                    return;
+                }
+                int clamped = icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.clamp(payload.mode);
+                stack.set(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.CONFIG_CARD_MODE.get(), clamped);
+                player.displayClientMessage(
+                        net.minecraft.network.chat.Component.translatable(
+                                icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.langKeyFor(clamped)),
+                        true
+                );
+            });
+        }
+    }
+
+    public record SetPipettePriorityPayload(boolean preferGas) implements CustomPacketPayload {
+        public static final Type<SetPipettePriorityPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(MekanismOmniTool.MOD_ID, "set_pipette_priority"));
+
+        public static final StreamCodec<ByteBuf, SetPipettePriorityPayload> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, SetPipettePriorityPayload::preferGas,
+                SetPipettePriorityPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+
+        public static void handle(SetPipettePriorityPayload payload, IPayloadContext context) {
+            context.enqueueWork(() -> {
+                if (!(context.player() instanceof ServerPlayer player)) {
+                    return;
+                }
+                ItemStack stack = player.getMainHandItem();
+                if (!OmniToolStateHelper.isMekaTool(stack)) {
+                    return;
+                }
+                if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+                    icu.silvet.mekanismomnitool.compat.mekanism.RotaryConvertHelper
+                            .applyPriorityAndConvert(player, stack, payload.preferGas);
+                }
             });
         }
     }

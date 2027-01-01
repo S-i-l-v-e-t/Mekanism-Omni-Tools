@@ -10,19 +10,26 @@
     "ItemMekaToolVeinMixin",
     "ModuleVeinMiningUnitMixin",
     "AE2ItemMenuHostLocatorMixin",
+    "AE2ContainerItemStrategiesMixin",
+    "ICQueueProcessorMixin",
     "FluidUtilsMixin",
     "CreateFluidHelperMixin",
     "PacketDropperUseMixin",
-    "ModuleElectrolyticBreathingUnitMixin"
+    "ModuleElectrolyticBreathingUnitMixin",
+    "ModuleGravitationalModulatingUnitMixin"
   ],
   "client": [
     "GuiRadialSelectorMixin",
     "CreateRadialWrenchHandlerMixin",
+    "CreateTrainRelocatorMixin",
+    "CreateContraptionHandlerClientMixin",
+    "CreateEdgeInteractionRendererMixin",
     "RenderTickHandlerMixin",
     "GuiTankGaugeDropperMixin",
     "GuiTankBarDropperMixin",
     "MekanismHUDMixin",
-    "HUDRendererMixin"
+    "HUDRendererMixin",
+    "ModuleGravitationalModulatingUnitClientMixin"
   ],
   "injectors": {
     "defaultRequire": 1

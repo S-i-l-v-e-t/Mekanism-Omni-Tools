@@ -64,6 +64,9 @@ public final class MekanismRadialCompat {
     private static final ResourceLocation ICON_UNIT_PRECISION = radialIcon("module_precision_assembly_unit.png");
     private static final ResourceLocation ICON_UNIT_PROJECTION = radialIcon("module_projection_assist_unit.png");
     private static final ResourceLocation ICON_ORITECH_TARGET = radialIcon("oritech_target.png");
+    private static final ResourceLocation ICON_MEK_CONFIG_CARD = radialIcon("mek_config_card.png");
+    private static final ResourceLocation ICON_CREATE_CLIPBOARD = radialIcon("create_clipboard.png");
+    private static final ResourceLocation ICON_ORITECH_LASER = radialIcon("oritech_laser.png");
 
     public static final ResourceLocation ID_HARVEST = motId("harvest_mode");
     public static final ResourceLocation ID_WRENCH = motId("wrench_mode");
@@ -107,6 +110,12 @@ public final class MekanismRadialCompat {
             itemId = ResourceLocation.fromNamespaceAndPath("immersiveengineering", "screwdriver");
         } else if (ICON_ORITECH_TARGET.equals(texture)) {
             itemId = ResourceLocation.fromNamespaceAndPath("oritech", "target_designator");
+        } else if (ICON_ORITECH_LASER.equals(texture)) {
+            itemId = ResourceLocation.fromNamespaceAndPath("oritech", "laser_arm_block");
+        } else if (ICON_MEK_CONFIG_CARD.equals(texture)) {
+            itemId = ResourceLocation.fromNamespaceAndPath("mekanism", "configuration_card");
+        } else if (ICON_CREATE_CLIPBOARD.equals(texture)) {
+            itemId = ResourceLocation.fromNamespaceAndPath("create", "clipboard");
         } else if (ICON_MEK_FARMING.equals(texture)) {
             itemId = ResourceLocation.fromNamespaceAndPath("mekanism", "module_farming_unit");
         } else if (ICON_MEK_SHEARING.equals(texture)) {

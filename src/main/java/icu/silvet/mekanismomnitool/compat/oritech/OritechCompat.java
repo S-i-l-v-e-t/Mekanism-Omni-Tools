@@ -66,10 +66,16 @@ public final class OritechCompat {
         return clickedPos;
     }
 
-    public static InteractionResult handleTargetSelectorUseOn(PlayerInteractEvent.RightClickBlock event, OmniToolState state) {
+    private static final net.minecraft.resources.ResourceLocation TARGET_DESIGNATOR_ID =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("oritech", "target_designator");
+
+    /**
+     * Pure 3-state Enderic Laser bind / copy / paste workflow (ORITECH_LASER sub-mode).
+     */
+    public static InteractionResult handleEndericLaserUseOn(PlayerInteractEvent.RightClickBlock event, OmniToolState state) {
         Level level = event.getLevel();
         Player player = event.getEntity();
-        ItemStack stack = event.getItemStack();
+        ItemStack realHeld = event.getItemStack();
         BlockPos clickedPos = event.getPos();
         BlockPos resolvedPos = resolveControllerPos(level, clickedPos);
         BlockState resolvedState = level.getBlockState(resolvedPos);
@@ -84,49 +90,120 @@ public final class OritechCompat {
                 BlockEntity sourceBe = level.getBlockEntity(sourcePos);
                 if (sourceBe instanceof LaserArmBlockEntity) {
                     boolean ok = invokeSetTarget(sourceBe, clickedPos);
-                    if (ok) {
-                        player.displayClientMessage(Component.translatable("message.oritech.target_designator.position_saved"), true);
-                    } else {
-                        player.displayClientMessage(Component.translatable("message.oritech.target_designator.position_invalid"), true);
-                    }
+                    player.displayClientMessage(Component.translatable(
+                            ok ? "message.oritech.target_designator.position_saved" : "message.oritech.target_designator.position_invalid"), true);
                 }
-                OmniToolStateHelper.setState(stack,
+                OmniToolStateHelper.setState(realHeld,
                         state.withOritechState(OritechSelectorState.IDLE, Optional.empty(), Optional.empty()));
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        if (selectorState == OritechSelectorState.COPY_PASTE && isEndericLaser) {
+        if (selectorState == OritechSelectorState.COPY_PASTE) {
+            if (!isEndericLaser) {
+                return InteractionResult.PASS;
+            }
             if (!level.isClientSide && state.oritechCopiedPos().isPresent()) {
                 boolean ok = invokeSetTarget(be, state.oritechCopiedPos().get());
-                if (ok) {
-                    player.displayClientMessage(Component.translatable("message.oritech.target_designator.position_saved"), true);
-                } else {
-                    player.displayClientMessage(Component.translatable("message.oritech.target_designator.position_invalid"), true);
-                }
+                player.displayClientMessage(Component.translatable(
+                        ok ? "message.oritech.target_designator.position_saved" : "message.oritech.target_designator.position_invalid"), true);
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        if (selectorState == OritechSelectorState.IDLE && isEndericLaser) {
-            if (!level.isClientSide) {
-                if (player.isShiftKeyDown()) {
-                    BlockPos laserTarget = invokeGetTarget(be);
-                    if (laserTarget != null) {
-                        OmniToolStateHelper.setState(stack,
-                                state.withOritechState(OritechSelectorState.COPY_PASTE, Optional.empty(), Optional.of(laserTarget)));
-                        player.displayClientMessage(Component.translatable("message.oritech.target_designator.position_stored"), true);
-                    }
-                } else {
-                    OmniToolStateHelper.setState(stack,
-                            state.withOritechState(OritechSelectorState.SELECT_TARGET, Optional.of(resolvedPos), Optional.empty()));
+        if (!isEndericLaser) {
+            return InteractionResult.PASS;
+        }
+        if (!level.isClientSide) {
+            if (player.isShiftKeyDown()) {
+                BlockPos laserTarget = invokeGetTarget(be);
+                if (laserTarget != null) {
+                    OmniToolStateHelper.setState(realHeld,
+                            state.withOritechState(OritechSelectorState.COPY_PASTE, Optional.empty(), Optional.of(laserTarget)));
                     player.displayClientMessage(Component.translatable("message.oritech.target_designator.position_stored"), true);
                 }
+            } else {
+                OmniToolStateHelper.setState(realHeld,
+                        state.withOritechState(OritechSelectorState.SELECT_TARGET, Optional.of(resolvedPos), Optional.empty()));
+                player.displayClientMessage(Component.translatable("message.oritech.target_designator.position_stored"), true);
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
         }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
 
-        return InteractionResult.PASS;
+    /**
+     * Pure delegation to Oritech's native target_designator item (ORITECH_DESIGNATOR sub-mode).
+     * Syncs only oritech:* DataComponents so Meka-Tool state is never overwritten.
+     */
+    public static InteractionResult handleTargetDesignatorUseOn(PlayerInteractEvent.RightClickBlock event) {
+        Level level = event.getLevel();
+        Player player = event.getEntity();
+        ItemStack realHeld = event.getItemStack();
+        net.minecraft.world.item.Item designatorItem = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(TARGET_DESIGNATOR_ID);
+        if (designatorItem == net.minecraft.world.item.Items.AIR) {
+            return InteractionResult.PASS;
+        }
+        var hand = event.getHand();
+        ItemStack virtualDesignator = designatorItem.getDefaultInstance();
+        copyOritechComponents(realHeld, virtualDesignator);
+        InteractionResult result;
+        player.setItemInHand(hand, virtualDesignator);
+        try {
+            result = virtualDesignator.useOn(new net.minecraft.world.item.context.UseOnContext(
+                    level, player, hand, virtualDesignator, event.getHitVec()));
+        } finally {
+            player.setItemInHand(hand, realHeld);
+        }
+        if (!level.isClientSide && result.consumesAction()) {
+            removeOritechComponents(realHeld);
+            copyOritechComponents(virtualDesignator, realHeld);
+        }
+        return result;
+    }
+
+    /**
+     * Returns the stored BlockPos from Oritech's target_designator DataComponent, if any.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static BlockPos getDesignatorTargetPos(ItemStack stack) {
+        for (net.minecraft.core.component.TypedDataComponent<?> typed : stack.getComponents()) {
+            net.minecraft.resources.ResourceLocation id =
+                    net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(typed.type());
+            if (id != null && "oritech".equals(id.getNamespace())) {
+                Object val = typed.value();
+                if (val instanceof BlockPos bp) {
+                    return bp;
+                }
+                if (val instanceof net.minecraft.core.GlobalPos gp) {
+                    return gp.pos();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void copyOritechComponents(ItemStack from, ItemStack to) {
+        for (net.minecraft.core.component.TypedDataComponent<?> typed : from.getComponents()) {
+            net.minecraft.core.component.DataComponentType<?> type = typed.type();
+            net.minecraft.resources.ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type);
+            if (id != null && "oritech".equals(id.getNamespace())) {
+                applyTyped(to, typed);
+            }
+        }
+    }
+
+    private static void removeOritechComponents(ItemStack target) {
+        for (var entry : target.getComponentsPatch().entrySet()) {
+            net.minecraft.core.component.DataComponentType<?> type = entry.getKey();
+            net.minecraft.resources.ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type);
+            if (id != null && "oritech".equals(id.getNamespace())) {
+                target.remove(type);
+            }
+        }
+    }
+
+    private static <T> void applyTyped(ItemStack target, net.minecraft.core.component.TypedDataComponent<T> typed) {
+        target.set(typed.type(), typed.value());
     }
 
     public static InteractionResult handleParticleLaunchInAir(Level level, Player player, ItemStack tool) {

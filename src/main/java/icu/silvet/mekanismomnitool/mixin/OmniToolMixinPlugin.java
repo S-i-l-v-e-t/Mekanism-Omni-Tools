@@ -32,16 +32,26 @@ public final class OmniToolMixinPlugin implements IMixinConfigPlugin {
                 || mixinClassName.endsWith(".FluidUtilsMixin")
                 || mixinClassName.endsWith(".PacketDropperUseMixin")
                 || mixinClassName.endsWith(".ModuleElectrolyticBreathingUnitMixin")
+                || mixinClassName.endsWith(".ModuleGravitationalModulatingUnitMixin")
+                || mixinClassName.endsWith(".ModuleGravitationalModulatingUnitClientMixin")
                 || mixinClassName.endsWith(".MekanismHUDMixin")
                 || mixinClassName.endsWith(".HUDRendererMixin")) {
             return LoadingModList.get().getModFileById("mekanism") != null;
         }
         if (mixinClassName.endsWith(".CreateRadialWrenchHandlerMixin")
-                || mixinClassName.endsWith(".CreateFluidHelperMixin")) {
+                || mixinClassName.endsWith(".CreateFluidHelperMixin")
+                || mixinClassName.endsWith(".CreateTrainRelocatorMixin")
+                || mixinClassName.endsWith(".CreateContraptionHandlerClientMixin")
+                || mixinClassName.endsWith(".CreateEdgeInteractionRendererMixin")) {
             return LoadingModList.get().getModFileById("create") != null;
         }
-        if (mixinClassName.endsWith(".AE2ItemMenuHostLocatorMixin")) {
+        if (mixinClassName.endsWith(".AE2ItemMenuHostLocatorMixin")
+                || mixinClassName.endsWith(".AE2ContainerItemStrategiesMixin")) {
             return LoadingModList.get().getModFileById("ae2") != null;
+        }
+        if (mixinClassName.endsWith(".ICQueueProcessorMixin")) {
+            return LoadingModList.get().getModFileById("immersiveconvergence") != null
+                    && LoadingModList.get().getModFileById("mekanism") != null;
         }
         return true;
     }

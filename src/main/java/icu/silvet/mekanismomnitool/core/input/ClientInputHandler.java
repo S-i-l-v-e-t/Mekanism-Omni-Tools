@@ -111,6 +111,25 @@ public final class ClientInputHandler {
                 }
                 MekanismClientCompat.getRadialModeKey().consumeClick();
                 MekanismClientCompat.getRadialModeKey().setDown(false);
+            } else if (mode == InteractionMode.CONFIG_CARD) {
+                allowNextRadialScreen = true;
+                try {
+                    icu.silvet.mekanismomnitool.compat.mekanism.ConfigCardRadialCompat.open(mc);
+                } finally {
+                    allowNextRadialScreen = false;
+                }
+                MekanismClientCompat.getRadialModeKey().consumeClick();
+                MekanismClientCompat.getRadialModeKey().setDown(false);
+            } else if (mode == InteractionMode.PIPETTE
+                    && icu.silvet.mekanismomnitool.compat.mekanism.PipettePriorityRadialCompat.canOpen(held)) {
+                allowNextRadialScreen = true;
+                try {
+                    icu.silvet.mekanismomnitool.compat.mekanism.PipettePriorityRadialCompat.open(mc, held);
+                } finally {
+                    allowNextRadialScreen = false;
+                }
+                MekanismClientCompat.getRadialModeKey().consumeClick();
+                MekanismClientCompat.getRadialModeKey().setDown(false);
             }
         }
     }
@@ -124,14 +143,26 @@ public final class ClientInputHandler {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null || mc.player == null || !isLeftAltDown(mc)) {
-            return;
-        }
-        if (!ModList.get().isLoaded("mekanism")) {
+        if (mc.screen != null || mc.player == null) {
             return;
         }
         ItemStack held = mc.player.getMainHandItem();
         if (!OmniToolStateHelper.isMekaTool(held)) {
+            return;
+        }
+        // Vanilla Sprint key + Right Click in Projection Assist mode runs client-only 1s particle blueprint checker
+        if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
+                && mc.options.keySprint.isDown()
+                && !isLeftAltDown(mc)
+                && !mc.options.keyShift.isDown()
+                && OmniToolStateHelper.getActiveMode(held) == InteractionMode.PROJECTION_ASSIST) {
+            if (icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.isVisionActive(mc.player)) {
+                icu.silvet.mekanismomnitool.core.client.ProjectionAssistRenderer.runBlueprintCheck(mc, held);
+                event.setCanceled(true);
+            }
+            return;
+        }
+        if (!isLeftAltDown(mc) || !ModList.get().isLoaded("mekanism")) {
             return;
         }
         // Alt + Right Click in Pipette mode clears internal tank (and leaks radiation if radioactive!)
@@ -141,10 +172,10 @@ public final class ClientInputHandler {
             event.setCanceled(true);
             return;
         }
-        // Alt + Right Click in Projection Assist mode:
-        // - Offhand holds schematic/projector -> bind snapshot
-        // - Offhand empty & Create schematic missing locally -> pull schematic from server on demand
-        // - Otherwise -> reset state & unlock anchor
+        // Secondary Modifier + Right Click in Projection Assist mode:
+        // - Sneak + Secondary + Right Click -> unlock anchor (or reset if already unlocked)
+        // - Secondary + Right Click with offhand schematic/projector -> bind snapshot
+        // - Secondary + Right Click with empty offhand & missing local Create schematic -> pull from server on demand
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
                 && OmniToolStateHelper.getActiveMode(held) == InteractionMode.PROJECTION_ASSIST) {
             if (icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.isVisionActive(mc.player)) {
@@ -152,11 +183,13 @@ public final class ClientInputHandler {
                         icu.silvet.mekanismomnitool.core.unit.ModDataComponents.PROJECTION_ASSIST.get(),
                         icu.silvet.mekanismomnitool.core.unit.ProjectionAssistData.EMPTY
                 );
-                if (mc.player.getOffhandItem().isEmpty()
+                if (mc.options.keyShift.isDown()) {
+                    PacketDistributor.sendToServer(new ModNetwork.AdjustProjectionPayload(ModNetwork.AdjustProjectionPayload.ACTION_RESET_POS, 0));
+                } else if (mc.player.getOffhandItem().isEmpty()
                         && icu.silvet.mekanismomnitool.core.client.ProjectionAssistRenderer.isMissingLocalSchematic(mc.level, data)) {
                     PacketDistributor.sendToServer(new ModNetwork.RequestSchematicSyncPayload(data.boundOwner(), data.boundFile()));
-                } else {
-                    PacketDistributor.sendToServer(new ModNetwork.AdjustProjectionPayload(ModNetwork.AdjustProjectionPayload.ACTION_RESET_POS, 0));
+                } else if (!mc.player.getOffhandItem().isEmpty()) {
+                    PacketDistributor.sendToServer(new ModNetwork.AdjustProjectionPayload(ModNetwork.AdjustProjectionPayload.ACTION_BIND, 0));
                 }
                 event.setCanceled(true);
             }
@@ -192,6 +225,23 @@ public final class ClientInputHandler {
                     allowNextRadialScreen = false;
                 }
                 event.setCanceled(true);
+            } else if (mode == InteractionMode.CONFIG_CARD) {
+                allowNextRadialScreen = true;
+                try {
+                    icu.silvet.mekanismomnitool.compat.mekanism.ConfigCardRadialCompat.open(mc);
+                } finally {
+                    allowNextRadialScreen = false;
+                }
+                event.setCanceled(true);
+            } else if (mode == InteractionMode.PIPETTE
+                    && icu.silvet.mekanismomnitool.compat.mekanism.PipettePriorityRadialCompat.canOpen(held)) {
+                allowNextRadialScreen = true;
+                try {
+                    icu.silvet.mekanismomnitool.compat.mekanism.PipettePriorityRadialCompat.open(mc, held);
+                } finally {
+                    allowNextRadialScreen = false;
+                }
+                event.setCanceled(true);
             }
         }
     }
@@ -215,7 +265,9 @@ public final class ClientInputHandler {
                 && mode != InteractionMode.WRENCH_CREATE
                 && mode != InteractionMode.PORTABLE_MIXER
                 && mode != InteractionMode.PORTABLE_FORGE_HAMMER
-                && mode != InteractionMode.QUANTUM_EXTRACTION) {
+                && mode != InteractionMode.QUANTUM_EXTRACTION
+                && mode != InteractionMode.CONFIG_CARD
+                && mode != InteractionMode.PIPETTE) {
             return;
         }
         if (icu.silvet.mekanismomnitool.compat.mekanism.ParticleSpeedRadialCompat.isRadialSelectorScreen(event.getNewScreen())) {
@@ -229,7 +281,11 @@ public final class ClientInputHandler {
                 event.setCanceled(true);
             } else if (mode == InteractionMode.PORTABLE_MIXER
                     || mode == InteractionMode.PORTABLE_FORGE_HAMMER
-                    || mode == InteractionMode.QUANTUM_EXTRACTION) {
+                    || mode == InteractionMode.QUANTUM_EXTRACTION
+                    || mode == InteractionMode.CONFIG_CARD) {
+                event.setCanceled(true);
+            } else if (mode == InteractionMode.PIPETTE
+                    && icu.silvet.mekanismomnitool.compat.mekanism.PipettePriorityRadialCompat.canOpen(held)) {
                 event.setCanceled(true);
             }
         }
@@ -256,8 +312,8 @@ public final class ClientInputHandler {
             return;
         }
         int dir = deltaY > 0 ? 1 : -1;
-        boolean shift = Screen.hasShiftDown();
-        boolean ctrl = Screen.hasControlDown();
+        boolean shift = mc.options.keyShift.isDown();
+        boolean ctrl = mc.options.keySprint.isDown();
         boolean alt = isLeftAltDown(mc);
         if (!shift && !ctrl && !alt) {
             return;
@@ -279,7 +335,10 @@ public final class ClientInputHandler {
             if (!icu.silvet.mekanismomnitool.core.unit.ProjectionAssistHelper.isVisionActive(mc.player)) {
                 return;
             }
-            if (alt && !shift && !ctrl) {
+            if (alt && ctrl && !shift) {
+                PacketDistributor.sendToServer(new ModNetwork.AdjustProjectionPayload(ModNetwork.AdjustProjectionPayload.ACTION_MOVE, dir));
+                event.setCanceled(true);
+            } else if (alt && !shift && !ctrl) {
                 PacketDistributor.sendToServer(new ModNetwork.AdjustProjectionPayload(ModNetwork.AdjustProjectionPayload.ACTION_SLICE, dir));
                 event.setCanceled(true);
             } else if (shift && !ctrl) {

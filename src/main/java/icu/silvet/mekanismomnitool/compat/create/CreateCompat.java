@@ -61,9 +61,64 @@ public final class CreateCompat {
         if (wrench == Items.AIR) {
             return InteractionResult.PASS;
         }
+        Level level = event.getLevel();
+        Player player = event.getEntity();
+        var hand = event.getHand();
+        ItemStack realHeld = player.getItemInHand(hand);
         ItemStack virtualWrench = wrench.getDefaultInstance();
-        UseOnContext ctx = new UseOnContext(event.getLevel(), event.getEntity(), event.getHand(), virtualWrench, event.getHitVec());
-        return virtualWrench.useOn(ctx);
+
+        // Swap virtual wrench into player's hand so all Create blocks checking AllItems.WRENCH.isIn(held)
+        // (Mechanical Crafter merging via EdgeInteractionHandler, Belt/Funnel/Ejector/Valve/Deployer/Station, etc.) work natively.
+        InteractionResult result;
+        player.setItemInHand(hand, virtualWrench);
+        try {
+            com.simibubi.create.foundation.blockEntity.behaviour.edgeInteraction.EdgeInteractionHandler
+                    .onBlockActivated(event);
+            if (event.isCanceled()) {
+                return event.getCancellationResult();
+            }
+            result = level.getBlockState(event.getPos())
+                    .useItemOn(virtualWrench, level, player, hand, event.getHitVec())
+                    .result();
+            if (result == InteractionResult.PASS) {
+                UseOnContext ctx = new UseOnContext(level, player, hand, virtualWrench, event.getHitVec());
+                result = virtualWrench.useOn(ctx);
+            }
+        } finally {
+            player.setItemInHand(hand, realHeld);
+        }
+        return result;
+    }
+
+    /**
+     * Entity interaction delegation for Create Wrench mode (picking up Minecart Contraptions,
+     * interacting with Contraptions/Trains/Blueprints, etc.).
+     */
+    public static InteractionResult handleWrenchEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        Item wrench = getWrenchItem();
+        if (wrench == Items.AIR) {
+            return InteractionResult.PASS;
+        }
+        Player player = event.getEntity();
+        var hand = event.getHand();
+        ItemStack realHeld = player.getItemInHand(hand);
+        ItemStack virtualWrench = wrench.getDefaultInstance();
+
+        InteractionResult result;
+        player.setItemInHand(hand, virtualWrench);
+        try {
+            if (player.isShiftKeyDown()) {
+                com.simibubi.create.content.contraptions.mounted.MinecartContraptionItem
+                        .wrenchCanBeUsedToPickUpMinecartContraptions(event);
+                if (event.isCanceled()) {
+                    return event.getCancellationResult();
+                }
+            }
+            result = event.getTarget().interact(player, hand);
+        } finally {
+            player.setItemInHand(hand, realHeld);
+        }
+        return result;
     }
 
     /**
@@ -132,8 +187,9 @@ public final class CreateCompat {
             if (copy) {
                 ClipboardContent updated = content.setType(ClipboardType.WRITTEN).setCopiedValues(tag);
                 tool.set(AllDataComponents.CLIPBOARD_CONTENT, updated);
-                tool.set(ModDataComponents.LAST_CONFIG_SOURCE.get(),
-                        "create:" + level.getBlockState(pos).getBlock().getDescriptionId());
+                String descId = level.getBlockState(pos).getBlock().getDescriptionId();
+                tool.set(ModDataComponents.LAST_CONFIG_SOURCE.get(), "create:" + descId);
+                tool.set(ModDataComponents.LAST_CREATE_CLIPBOARD_SOURCE.get(), descId);
             }
             player.displayClientMessage(Component
                     .translatable(copy ? "create.clipboard.copied_from" : "create.clipboard.pasted_to",

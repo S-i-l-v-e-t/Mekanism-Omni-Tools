@@ -83,6 +83,10 @@ public final class PipetteItemHandlers {
             return OmniToolModules.PipetteModule.isAutoConvertEnabled(stack);
         }
 
+        private boolean preferGas() {
+            return stack.getOrDefault(ModDataComponents.PIPETTE_PREFER_GAS.get(), false);
+        }
+
         private ChemicalStack getStoredChemical(PipetteTankData d) {
             if (d.isChemicalEmpty()) {
                 return ChemicalStack.EMPTY;
@@ -144,8 +148,9 @@ public final class PipetteItemHandlers {
             if (budget <= 0) {
                 return 0;
             }
-            // Auto-convert incoming fluid -> chemical if enabled and holding chemical (or empty with matching recipe)
-            if (autoConvert() && d.isFluidEmpty()) {
+            // Input conversion order: existing content type -> (if empty) preferred type -> no conversion
+            boolean convertToChem = !d.isChemicalEmpty() || (d.isFluidEmpty() && preferGas());
+            if (autoConvert() && d.isFluidEmpty() && convertToChem) {
                 ChemicalStack conv = RotaryConvertHelper.findChemicalForFluid(null, resource);
                 if (!conv.isEmpty()) {
                     ChemicalStack curChem = getStoredChemical(d);
@@ -163,7 +168,9 @@ public final class PipetteItemHandlers {
                             }
                             return filled;
                         }
-                        return 0;
+                        if (!d.isChemicalEmpty()) {
+                            return 0;
+                        }
                     }
                 }
             }
@@ -210,10 +217,9 @@ public final class PipetteItemHandlers {
                 int drained = Math.min(Math.min(cur.getAmount(), maxDrain), budget);
                 if (drained > 0 && action.execute()) {
                     int remaining = cur.getAmount() - drained;
-                    ResourceLocation id = remaining > 0 ? d.fluidId().orElse(null) : null;
-                    stack.set(ModDataComponents.PIPETTE_TANK.get(), d.withFluidAndBudget(id, remaining, step, drained));
+                    stack.set(ModDataComponents.PIPETTE_TANK.get(), d.withFluidAndBudget(cur, remaining, step, drained));
                 }
-                return new FluidStack(cur.getFluid(), drained);
+                return cur.copyWithAmount(drained);
             }
             // Auto-convert stored chemical -> fluid when draining as fluid (consumes energy)
             if (autoConvert() && !d.isChemicalEmpty()) {
@@ -252,6 +258,10 @@ public final class PipetteItemHandlers {
 
         private boolean autoConvert() {
             return OmniToolModules.PipetteModule.isAutoConvertEnabled(stack);
+        }
+
+        private boolean preferGas() {
+            return stack.getOrDefault(ModDataComponents.PIPETTE_PREFER_GAS.get(), false);
         }
 
         private ChemicalStack getStored(PipetteTankData d) {
@@ -328,24 +338,27 @@ public final class PipetteItemHandlers {
             if (budget <= 0) {
                 return chem;
             }
-            if (!d.isFluidEmpty()) {
-                if (!autoConvert()) {
-                    return chem;
-                }
+            // Input conversion order: existing content type -> (if empty) preferred type -> no conversion
+            boolean convertToFluid = !d.isFluidEmpty() || (d.isChemicalEmpty() && !preferGas());
+            if (autoConvert() && d.isChemicalEmpty() && convertToFluid) {
                 FluidStack curFluid = d.toFluidStack();
                 FluidStack conv = RotaryConvertHelper.findFluidForChemical(null, chem);
-                if (!conv.isEmpty() && FluidStack.isSameFluidSameComponents(curFluid, conv)) {
+                if (!conv.isEmpty() && (curFluid.isEmpty() || FluidStack.isSameFluidSameComponents(curFluid, conv))) {
                     int space = PipetteTankData.MAX_CAPACITY_MB - curFluid.getAmount();
                     long inserted = Math.min(Math.min(space, chem.getAmount()), budget);
                     if (inserted > 0L && RotaryConvertHelper.tryConsumeEnergy(stack, inserted, action.execute())) {
                         if (action.execute()) {
-                            ResourceLocation id = BuiltInRegistries.FLUID.getKey(curFluid.getFluid());
                             stack.set(ModDataComponents.PIPETTE_TANK.get(),
-                                    d.withFluidAndBudget(id, curFluid.getAmount() + (int) inserted, step, (int) inserted));
+                                    d.withFluidAndBudget(conv, curFluid.getAmount() + (int) inserted, step, (int) inserted));
                         }
                         return inserted >= chem.getAmount() ? ChemicalStack.EMPTY : chem.copyWithAmount(chem.getAmount() - inserted);
                     }
+                    if (!d.isFluidEmpty()) {
+                        return chem;
+                    }
                 }
+            }
+            if (!d.isFluidEmpty()) {
                 return chem;
             }
             ChemicalStack cur = getStored(d);

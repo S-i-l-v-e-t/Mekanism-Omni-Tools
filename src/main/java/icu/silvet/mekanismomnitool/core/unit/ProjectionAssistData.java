@@ -99,6 +99,10 @@ public record ProjectionAssistData(
         return new ProjectionAssistData(sourceKind, boundOwner, boundFile, true, Optional.of(anchorPos.immutable()), rotation, mirror, sliceLayer);
     }
 
+    public ProjectionAssistData withUnlocked() {
+        return new ProjectionAssistData(sourceKind, boundOwner, boundFile, false, Optional.empty(), rotation, mirror, sliceLayer);
+    }
+
     public ProjectionAssistData withRotationDelta(int delta) {
         int next = Math.floorMod(rotation + delta, Rotation.values().length);
         return new ProjectionAssistData(sourceKind, boundOwner, boundFile, deployed, anchor, next, mirror, sliceLayer);

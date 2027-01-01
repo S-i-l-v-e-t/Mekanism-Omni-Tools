@@ -128,4 +128,55 @@ public final class RotaryConvertHelper {
         long extracted = container.extract(cost, action, mekanism.api.AutomationType.MANUAL);
         return extracted >= cost;
     }
+
+    /**
+     * Immediately converts whatever is currently stored in the Pipette tank to match the newly
+     * chosen priority (preferGas=true -> fluid to chemical; preferGas=false -> chemical to fluid).
+     */
+    public static void applyPriorityAndConvert(net.minecraft.server.level.ServerPlayer player, ItemStack tool, boolean preferGas) {
+        tool.set(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.PIPETTE_PREFER_GAS.get(), preferGas);
+        String modeKey = preferGas
+                ? "radial.mekanismomnitool.pipette_gas_first"
+                : "radial.mekanismomnitool.pipette_fluid_first";
+        if (!OmniToolModules.PipetteModule.isAutoConvertEnabled(tool)) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(modeKey), true);
+            return;
+        }
+        var tankType = icu.silvet.mekanismomnitool.core.unit.ModDataComponents.PIPETTE_TANK.get();
+        var data = tool.getOrDefault(tankType, icu.silvet.mekanismomnitool.core.unit.PipetteTankData.EMPTY);
+        if (preferGas && !data.isFluidEmpty()) {
+            FluidStack fluid = data.toFluidStack();
+            ChemicalStack converted = findChemicalForFluid(player.level(), fluid);
+            if (!converted.isEmpty() && tryConsumeEnergy(tool, fluid.getAmount(), true)) {
+                net.minecraft.resources.ResourceLocation id = mekanism.api.MekanismAPI.CHEMICAL_REGISTRY.getKey(converted.getChemical());
+                tool.set(tankType, data.withChemical(id, converted.getAmount()));
+                player.displayClientMessage(
+                        net.minecraft.network.chat.Component.translatable("message.mekanismomnitool.pipette.priority_converted",
+                                net.minecraft.network.chat.Component.translatable(modeKey),
+                                converted.getTextComponent(),
+                                converted.getAmount()),
+                        true
+                );
+                return;
+            }
+        } else if (!preferGas && !data.isChemicalEmpty()) {
+            var holder = mekanism.api.MekanismAPI.CHEMICAL_REGISTRY.getHolder(data.chemicalId().get()).orElse(null);
+            if (holder != null) {
+                ChemicalStack chem = new ChemicalStack(holder, data.chemicalAmount());
+                FluidStack converted = findFluidForChemical(player.level(), chem);
+                if (!converted.isEmpty() && tryConsumeEnergy(tool, chem.getAmount(), true)) {
+                    tool.set(tankType, data.withFluid(converted, converted.getAmount()));
+                    player.displayClientMessage(
+                            net.minecraft.network.chat.Component.translatable("message.mekanismomnitool.pipette.priority_converted",
+                                    net.minecraft.network.chat.Component.translatable(modeKey),
+                                    converted.getHoverName(),
+                                    converted.getAmount()),
+                            true
+                    );
+                    return;
+                }
+            }
+        }
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(modeKey), true);
+    }
 }

@@ -54,7 +54,166 @@ public final class ProjectionAssistRenderer {
     private static String cachedKey = "";
     private static Map<BlockPos, BlockState> cachedBlocks = Collections.emptyMap();
 
+    private static final java.util.List<HighlightedCheckBox> CHECK_HIGHLIGHTS = new java.util.ArrayList<>();
+    private static int checkTicksRemaining = 0;
+
+    private record HighlightedCheckBox(BlockPos pos, net.minecraft.core.particles.DustParticleOptions color) {}
+
+    private static final net.minecraft.core.particles.DustParticleOptions PARTICLE_MISSING =
+            new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0F, 1.0F, 1.0F), 0.7F);
+    private static final net.minecraft.core.particles.DustParticleOptions PARTICLE_WRONG_STATE =
+            new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0F, 0.55F, 0.0F), 0.7F);
+    private static final net.minecraft.core.particles.DustParticleOptions PARTICLE_WRONG_BLOCK =
+            new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0F, 0.1F, 0.1F), 0.7F);
+
     private ProjectionAssistRenderer() {}
+
+    /**
+     * Client-only blueprint checker (Sprint + Right Click).
+     * Marks mismatched blocks inside the active slice for 1s (20 ticks) with holder-only particle borders:
+     * - White  = missing block
+     * - Orange = wrong block state
+     * - Red    = wrong block
+     */
+    public static void runBlueprintCheck(Minecraft mc, ItemStack tool) {
+        if (mc.player == null || mc.level == null || !ProjectionAssistHelper.isVisionActive(mc.player)) {
+            return;
+        }
+        ProjectionAssistData data = tool.getOrDefault(ModDataComponents.PROJECTION_ASSIST.get(), ProjectionAssistData.EMPTY);
+        if (!data.deployed() || data.anchor().isEmpty()) {
+            return;
+        }
+        Map<BlockPos, BlockState> blocks = getOrLoadBlocks(mc.level, data);
+        int[] yRange = ProjectionAssistHelper.computeYRange(blocks);
+        if (yRange == null) {
+            return;
+        }
+        BlockPos anchor = data.anchor().get();
+        CHECK_HIGHLIGHTS.clear();
+        int missing = 0;
+        int wrongState = 0;
+        int wrongBlock = 0;
+        for (Map.Entry<BlockPos, BlockState> entry : blocks.entrySet()) {
+            if (!ProjectionAssistHelper.isWithinSlice(data, entry.getKey(), yRange[0], yRange[2])) {
+                continue;
+            }
+            BlockState desired = entry.getValue();
+            if (desired == null || desired.isAir()) {
+                continue;
+            }
+            FluidState desiredFluid = desired.getFluidState();
+            if (!desiredFluid.isEmpty() && !desiredFluid.isSource()) {
+                continue;
+            }
+            BlockPos worldPos = anchor.offset(entry.getKey());
+            BlockState existing = mc.level.getBlockState(worldPos);
+            if (existing.equals(desired)) {
+                continue;
+            }
+            if (existing.isAir() || (existing.canBeReplaced() && existing.getBlock() != desired.getBlock())) {
+                CHECK_HIGHLIGHTS.add(new HighlightedCheckBox(worldPos, PARTICLE_MISSING));
+                missing++;
+            } else if (existing.getBlock() == desired.getBlock()) {
+                CHECK_HIGHLIGHTS.add(new HighlightedCheckBox(worldPos, PARTICLE_WRONG_STATE));
+                wrongState++;
+            } else {
+                CHECK_HIGHLIGHTS.add(new HighlightedCheckBox(worldPos, PARTICLE_WRONG_BLOCK));
+                wrongBlock++;
+            }
+        }
+        if (CHECK_HIGHLIGHTS.isEmpty()) {
+            checkTicksRemaining = 0;
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.mekanismomnitool.projection.check_ok"), true);
+        } else {
+            checkTicksRemaining = 20;
+            emitCheckParticles(mc.level);
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                    "message.mekanismomnitool.projection.check_summary", missing, wrongState, wrongBlock), true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        if (checkTicksRemaining <= 0 || CHECK_HIGHLIGHTS.isEmpty()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            CHECK_HIGHLIGHTS.clear();
+            checkTicksRemaining = 0;
+            return;
+        }
+        checkTicksRemaining--;
+        if (checkTicksRemaining % 5 == 0) {
+            emitCheckParticles(mc.level);
+        }
+        if (checkTicksRemaining <= 0) {
+            CHECK_HIGHLIGHTS.clear();
+        }
+    }
+
+    private static void emitCheckParticles(Level level) {
+        int maxBoxes = Math.min(CHECK_HIGHLIGHTS.size(), 256);
+        for (int i = 0; i < maxBoxes; i++) {
+            HighlightedCheckBox box = CHECK_HIGHLIGHTS.get(i);
+            spawnBlockBorderParticles(level, box.pos, box.color);
+        }
+    }
+
+    private static void spawnBlockBorderParticles(Level level, BlockPos pos, net.minecraft.core.particles.DustParticleOptions particle) {
+        double x0 = pos.getX();
+        double y0 = pos.getY();
+        double z0 = pos.getZ();
+        double x1 = x0 + 1.0;
+        double y1 = y0 + 1.0;
+        double z1 = z0 + 1.0;
+        double[] steps = {0.0, 0.33, 0.67, 1.0};
+        for (double t : steps) {
+            // X-aligned edges
+            level.addAlwaysVisibleParticle(particle, x0 + t, y0, z0, 0, 0, 0);
+            level.addAlwaysVisibleParticle(particle, x0 + t, y0, z1, 0, 0, 0);
+            level.addAlwaysVisibleParticle(particle, x0 + t, y1, z0, 0, 0, 0);
+            level.addAlwaysVisibleParticle(particle, x0 + t, y1, z1, 0, 0, 0);
+            if (t > 0.0 && t < 1.0) {
+                // Y-aligned edges
+                level.addAlwaysVisibleParticle(particle, x0, y0 + t, z0, 0, 0, 0);
+                level.addAlwaysVisibleParticle(particle, x1, y0 + t, z0, 0, 0, 0);
+                level.addAlwaysVisibleParticle(particle, x0, y0 + t, z1, 0, 0, 0);
+                level.addAlwaysVisibleParticle(particle, x1, y0 + t, z1, 0, 0, 0);
+                // Z-aligned edges
+                level.addAlwaysVisibleParticle(particle, x0, y0, z0 + t, 0, 0, 0);
+                level.addAlwaysVisibleParticle(particle, x1, y0, z0 + t, 0, 0, 0);
+                level.addAlwaysVisibleParticle(particle, x0, y1, z0 + t, 0, 0, 0);
+                level.addAlwaysVisibleParticle(particle, x1, y1, z0 + t, 0, 0, 0);
+            }
+        }
+    }
+
+    private static Map<BlockPos, BlockState> getOrLoadBlocks(Level level, ProjectionAssistData data) {
+        String key = data.sourceKind() + "|" + data.boundOwner() + "|" + data.boundFile() + "|" + data.rotation() + "|" + data.mirror();
+        if (!key.equals(cachedKey)) {
+            cachedKey = key;
+            Map<BlockPos, BlockState> loaded = ProjectionAssistHelper.loadBlocks(level, data);
+            if (loaded.isEmpty() && data.sourceKind() == ProjectionAssistData.SOURCE_CREATE_SCHEMATIC) {
+                String rawKey = data.boundOwner() + "|" + data.boundFile();
+                Map<BlockPos, BlockState> raw = SYNCED_RAW_CACHE.get(rawKey);
+                if (raw != null && !raw.isEmpty()) {
+                    loaded = transformRaw(raw, data);
+                }
+            }
+            cachedBlocks = loaded;
+        }
+        return cachedBlocks;
+    }
+
+    private static BlockPos resolvePreviewAnchor(Minecraft mc, Player player) {
+        if (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult bhr
+                && mc.hitResult.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+            return bhr.getBlockPos().relative(bhr.getDirection());
+        }
+        double dist = Math.min(5.0, player.blockInteractionRange() * 0.65);
+        return BlockPos.containing(player.getEyePosition().add(player.getLookAngle().scale(dist)));
+    }
 
     public static void receiveSyncedRawBlocks(String owner, String file, Map<BlockPos, BlockState> rawBlocks) {
         String rawKey = (owner == null ? "" : owner) + "|" + (file == null ? "" : file);
@@ -115,28 +274,22 @@ public final class ProjectionAssistRenderer {
             return;
         }
         ProjectionAssistData data = tool.getOrDefault(ModDataComponents.PROJECTION_ASSIST.get(), ProjectionAssistData.EMPTY);
-        if (!data.deployed() || data.anchor().isEmpty()) {
+        if (!data.isBound()) {
+            return;
+        }
+        // Unanchored preview only renders while actively held in mainhand/offhand, not when sitting in hotbar
+        if (!data.deployed() && tool != player.getMainHandItem() && tool != player.getOffhandItem()) {
             return;
         }
 
-        String key = data.sourceKind() + "|" + data.boundOwner() + "|" + data.boundFile() + "|" + data.rotation() + "|" + data.mirror();
-        if (!key.equals(cachedKey)) {
-            cachedKey = key;
-            Map<BlockPos, BlockState> loaded = ProjectionAssistHelper.loadBlocks(level, data);
-            if (loaded.isEmpty() && data.sourceKind() == ProjectionAssistData.SOURCE_CREATE_SCHEMATIC) {
-                String rawKey = data.boundOwner() + "|" + data.boundFile();
-                Map<BlockPos, BlockState> raw = SYNCED_RAW_CACHE.get(rawKey);
-                if (raw != null && !raw.isEmpty()) {
-                    loaded = transformRaw(raw, data);
-                }
-            }
-            cachedBlocks = loaded;
-        }
-        if (cachedBlocks.isEmpty()) {
+        Map<BlockPos, BlockState> blocks = getOrLoadBlocks(level, data);
+        if (blocks.isEmpty()) {
             return;
         }
 
-        BlockPos anchor = data.anchor().get();
+        BlockPos anchor = (data.deployed() && data.anchor().isPresent())
+                ? data.anchor().get()
+                : resolvePreviewAnchor(mc, player);
         PoseStack poseStack = event.getPoseStack();
         Vec3 cam = event.getCamera().getPosition();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -145,13 +298,14 @@ public final class ProjectionAssistRenderer {
         poseStack.pushPose();
         poseStack.translate(-cam.x, -cam.y, -cam.z);
 
-        int[] yRange = ProjectionAssistHelper.computeYRange(cachedBlocks);
+        int[] yRange = ProjectionAssistHelper.computeYRange(blocks);
         if (yRange == null) {
+            poseStack.popPose();
             return;
         }
 
         int rendered = 0;
-        for (Map.Entry<BlockPos, BlockState> entry : cachedBlocks.entrySet()) {
+        for (Map.Entry<BlockPos, BlockState> entry : blocks.entrySet()) {
             if (rendered >= 1500) {
                 break;
             }

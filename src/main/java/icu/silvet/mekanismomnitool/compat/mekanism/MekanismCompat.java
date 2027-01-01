@@ -61,10 +61,35 @@ public final class MekanismCompat {
     }
 
     public static InteractionResult handleConfiguratorUseOn(PlayerInteractEvent.RightClickBlock event, InteractionMode mode) {
+        Level level = event.getLevel();
+        Player player = event.getEntity();
+        var hand = event.getHand();
+        ItemStack realHeld = player.getItemInHand(hand);
         ItemStack virtualConfigurator = MekanismItems.CONFIGURATOR.asItem().getDefaultInstance();
         virtualConfigurator.set(MekanismDataComponents.CONFIGURATOR_MODE.get(), toConfiguratorMode(mode));
-        UseOnContext ctx = new UseOnContext(event.getLevel(), event.getEntity(), event.getHand(), virtualConfigurator, event.getHitVec());
-        return virtualConfigurator.useOn(ctx);
+
+        // Swap virtual configurator into player's hand so Mekanism blocks checking
+        // stack.canPerformAction(WRENCH_DISMANTLE / WRENCH_ROTATE) in useItemOn work natively.
+        InteractionResult result;
+        player.setItemInHand(hand, virtualConfigurator);
+        try {
+            if (mode == InteractionMode.WRENCH_MEK_WRENCH) {
+                result = level.getBlockState(event.getPos())
+                        .useItemOn(virtualConfigurator, level, player, hand, event.getHitVec())
+                        .result();
+            } else {
+                UseOnContext ctx = new UseOnContext(level, player, hand, virtualConfigurator, event.getHitVec());
+                result = virtualConfigurator.useOn(ctx);
+                if (result == InteractionResult.PASS) {
+                    result = level.getBlockState(event.getPos())
+                            .useItemOn(virtualConfigurator, level, player, hand, event.getHitVec())
+                            .result();
+                }
+            }
+        } finally {
+            player.setItemInHand(hand, realHeld);
+        }
+        return result;
     }
 
     /**

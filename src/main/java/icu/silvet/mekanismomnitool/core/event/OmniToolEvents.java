@@ -40,7 +40,7 @@ public final class OmniToolEvents {
 
     private OmniToolEvents() {}
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         ItemStack stack = event.getItemStack();
         if (!OmniToolStateHelper.isMekaTool(stack)) {
@@ -50,9 +50,12 @@ public final class OmniToolEvents {
         OmniToolState state = OmniToolStateHelper.getState(stack);
         InteractionMode mode = state.getActiveMode();
 
-        // Shift + Right Click any block exits Oritech target selector mode
+        // Shift + Right Click any block exits Oritech Enderic Laser selector state when in ORITECH_LASER sub-mode
         if (mode == InteractionMode.CONFIG_CARD
                 && player.isShiftKeyDown()
+                && stack.getOrDefault(icu.silvet.mekanismomnitool.core.unit.ModDataComponents.CONFIG_CARD_MODE.get(),
+                        icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.MEK_CONFIG_CARD)
+                        == icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.ORITECH_LASER
                 && state.getOritechSelectorState() != OritechSelectorState.IDLE) {
             if (!event.getLevel().isClientSide) {
                 OmniToolStateHelper.setState(stack,
@@ -88,17 +91,36 @@ public final class OmniToolEvents {
                 }
             }
             case CONFIG_CARD -> {
-                if (ModList.get().isLoaded("oritech")) {
-                    result = OritechCompat.handleTargetSelectorUseOn(event, state);
-                }
-                if (result == InteractionResult.PASS && ModList.get().isLoaded("mekanism")) {
-                    result = MekanismCompat.handleConfigCardUseOn(event);
-                }
-                if (result == InteractionResult.PASS && ModList.get().isLoaded("ae2")) {
-                    result = AE2Compat.handleMemoryCardUseOn(event);
-                }
-                if (result == InteractionResult.PASS && ModList.get().isLoaded("create")) {
-                    result = CreateCompat.handleClipboardUseOn(event);
+                int subMode = stack.getOrDefault(
+                        icu.silvet.mekanismomnitool.core.unit.ModDataComponents.CONFIG_CARD_MODE.get(),
+                        icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.MEK_CONFIG_CARD);
+                switch (subMode) {
+                    case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.MEK_CONFIG_CARD -> {
+                        if (ModList.get().isLoaded("mekanism")) {
+                            result = MekanismCompat.handleConfigCardUseOn(event);
+                        }
+                    }
+                    case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.AE2_MEMORY_CARD -> {
+                        if (ModList.get().isLoaded("ae2")) {
+                            result = AE2Compat.handleMemoryCardUseOn(event);
+                        }
+                    }
+                    case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.CREATE_CLIPBOARD -> {
+                        if (ModList.get().isLoaded("create")) {
+                            result = CreateCompat.handleClipboardUseOn(event);
+                        }
+                    }
+                    case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.ORITECH_DESIGNATOR -> {
+                        if (ModList.get().isLoaded("oritech")) {
+                            result = OritechCompat.handleTargetDesignatorUseOn(event);
+                        }
+                    }
+                    case icu.silvet.mekanismomnitool.core.mode.ConfigCardMode.ORITECH_LASER -> {
+                        if (ModList.get().isLoaded("oritech")) {
+                            result = OritechCompat.handleEndericLaserUseOn(event, state);
+                        }
+                    }
+                    default -> {}
                 }
             }
             case PIPETTE -> {
@@ -223,6 +245,42 @@ public final class OmniToolEvents {
         }
     }
 
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGH)
+    public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        ItemStack stack = event.getItemStack();
+        if (!OmniToolStateHelper.isMekaTool(stack)) {
+            return;
+        }
+        OmniToolState state = OmniToolStateHelper.getState(stack);
+        if (state.getActiveMode() == InteractionMode.WRENCH_CREATE && ModList.get().isLoaded("create")) {
+            InteractionResult result = CreateCompat.handleWrenchEntityInteract(event);
+            if (result.consumesAction()) {
+                event.setCancellationResult(result);
+                event.setCanceled(true);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void onBlockBreak(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event) {
+        Player player = event.getPlayer();
+        if (player == null || player.level().isClientSide) {
+            return;
+        }
+        ItemStack stack = player.getMainHandItem();
+        if (!OmniToolStateHelper.isMekaTool(stack)) {
+            return;
+        }
+        if (event.getLevel() instanceof net.minecraft.world.level.Level level) {
+            icu.silvet.mekanismomnitool.core.mode.MultiblockBreakGuard.markIfDisassemblable(level, event.getPos());
+            if (icu.silvet.mekanismomnitool.core.mode.MultiblockBreakGuard.get() != null) {
+                boolean veinOff = OmniToolStateHelper.getState(stack).getVeinMode()
+                        == icu.silvet.mekanismomnitool.core.mode.VeinMode.OFF;
+                icu.silvet.mekanismomnitool.core.mode.ICDisassemblyCompat.applyForBreak(veinOff);
+            }
+        }
+    }
+
     @SubscribeEvent
     public static void onBlockDrops(BlockDropsEvent event) {
         if (ModList.get().isLoaded("mekanism")) {
@@ -232,6 +290,7 @@ public final class OmniToolEvents {
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
+        icu.silvet.mekanismomnitool.core.mode.ICDisassemblyCompat.restoreIfNeeded();
         if (ModList.get().isLoaded("create")) {
             icu.silvet.mekanismomnitool.compat.create.PortableProcessingCompat.tickActiveProcesses(event.getServer());
         }

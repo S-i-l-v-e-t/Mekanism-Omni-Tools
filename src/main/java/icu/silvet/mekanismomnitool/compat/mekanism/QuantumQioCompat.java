@@ -11,6 +11,7 @@ import mekanism.common.content.qio.QIOFrequency;
 import mekanism.common.lib.frequency.Frequency;
 import mekanism.common.lib.frequency.FrequencyType;
 import mekanism.common.lib.frequency.IFrequencyHandler;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -64,6 +65,63 @@ public final class QuantumQioCompat {
         return InteractionResult.CONSUME;
     }
 
+    /**
+     * Surgical direct drop routing for callers that bypass BlockDropsEvent (e.g. IC QueueProcessor).
+     * Returns any remainder that could not be inserted (or the original stack if Quantum Extraction is inactive).
+     */
+    public static ItemStack routeDirectDrop(ServerPlayer player, ItemStack tool, ItemStack drop) {
+        if (player == null || drop.isEmpty() || !OmniToolStateHelper.isMekaTool(tool)) {
+            return drop;
+        }
+        IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(tool);
+        if (container == null || !container.hasEnabled(OmniToolModules.QUANTUM_EXTRACTION_UNIT)) {
+            return drop;
+        }
+        QuantumExtractionData data = tool.getOrDefault(ModDataComponents.QUANTUM_EXTRACTION.get(), QuantumExtractionData.EMPTY);
+        if (!data.enabled()) {
+            return drop;
+        }
+        boolean inventoryFirst = data.inventoryFirst();
+        boolean useQio = data.hasQioFrequency();
+        boolean useAe2 = !useQio && data.hasSingularity() && ModList.get().isLoaded("ae2");
+        if (!inventoryFirst && !useQio && !useAe2) {
+            return drop;
+        }
+        QIOFrequency freq = useQio ? resolveQioFrequency(player, data) : null;
+        if (useQio && freq == null && !inventoryFirst) {
+            return drop;
+        }
+        boolean whitelist = OmniToolModules.QuantumExtractionModule.isWhitelist(tool);
+        boolean voidUnstackable = OmniToolModules.QuantumExtractionModule.isVoidUnstackable(tool);
+        if (voidUnstackable && drop.getMaxStackSize() <= 1) {
+            return ItemStack.EMPTY;
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(drop.getItem());
+        if (!data.passesFilter(id, whitelist)) {
+            return drop;
+        }
+        ItemStack remainder = drop.copy();
+        if (inventoryFirst) {
+            player.getInventory().add(remainder);
+            if (!remainder.isEmpty()) {
+                if (useQio && freq != null) {
+                    remainder = freq.addItem(remainder);
+                } else if (useAe2) {
+                    remainder = icu.silvet.mekanismomnitool.compat.ae2.AE2QuantumCompat
+                            .insertDropToAE2(player, data.ae2SingularityId(), remainder);
+                }
+            }
+        } else {
+            if (useQio && freq != null) {
+                remainder = freq.addItem(remainder);
+            } else if (useAe2) {
+                remainder = icu.silvet.mekanismomnitool.compat.ae2.AE2QuantumCompat
+                        .insertDropToAE2(player, data.ae2SingularityId(), remainder);
+            }
+        }
+        return remainder;
+    }
+
     public static void handleBlockDrops(BlockDropsEvent event) {
         if (!(event.getBreaker() instanceof ServerPlayer player)) {
             return;
@@ -73,11 +131,9 @@ public final class QuantumQioCompat {
             return;
         }
         IModuleContainer container = IModuleHelper.INSTANCE.getModuleContainer(tool);
-        if (container == null || !container.hasEnabled(OmniToolModules.QUANTUM_EXTRACTION_UNIT)) {
-            return;
-        }
+        boolean hasQuantum = container != null && container.hasEnabled(OmniToolModules.QUANTUM_EXTRACTION_UNIT);
         QuantumExtractionData data = tool.getOrDefault(ModDataComponents.QUANTUM_EXTRACTION.get(), QuantumExtractionData.EMPTY);
-        if (!data.enabled()) {
+        if (!hasQuantum || !data.enabled()) {
             return;
         }
         boolean inventoryFirst = data.inventoryFirst();
